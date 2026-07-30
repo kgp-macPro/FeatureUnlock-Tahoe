@@ -9,10 +9,15 @@
 #include <Headers/kern_api.hpp>
 #include <Headers/kern_user.hpp>
 #include <Headers/kern_devinfo.hpp>
+#include <stdatomic.h>
+#include <kern/clock.h>
+#include <kern/thread_call.h>
+#include <mach/clock_types.h>
 #include <sys/sysctl.h>
 #include "kern_dyld_patch.hpp"
 #include "kern_usr_patch.hpp"
 #include "kern_model_info.hpp"
+#include "screen_t2_preflight.hpp"
 
 #define MODULE_SHORT "fu_fix"
 
@@ -207,6 +212,11 @@ static void patched_cs_validate_page(vnode_t vp, memory_object_t pager, memory_o
     char path[PATH_MAX];
     int pathlen = PATH_MAX;
     FunctionCast(patched_cs_validate_page, orig_cs_validate)(vp, pager, page_offset, data, validated_p, tainted_p, nx_p);
+
+    // The generic Screen T2 module performs only observer or exact
+    // pre-authorized page work here. All cache/image/file parsing has already
+    // happened in its deferred read-only preflight.
+    ScreenT2Preflight::handleValidatedPage(vp, page_offset, data);
 
     // If patch was successful, exit early
     bool patch_result = false;
@@ -713,6 +723,16 @@ static void detectBootArgs() {
     disable_sidecar_mac     = checkKernelArgument("-disable_sidecar_mac");
     disable_nightshift      = checkKernelArgument("-disable_nightshift");
     force_universal_control = checkKernelArgument("-force_uni_control");
+    const bool screenSelectorRequested =
+        checkKernelArgument("-cdfxscreen");
+#if defined(__x86_64__)
+    ScreenT2Preflight::configure(
+        screenSelectorRequested,
+        getKernelVersion() == KernelVersion::Tahoe
+    );
+#else
+    ScreenT2Preflight::configure(screenSelectorRequested, false);
+#endif
 }
 
 #pragma mark - Patches on start/stop
@@ -729,9 +749,19 @@ static void pluginStart() {
             getKernelVersion() >= KernelVersion::BigSur ?
             KernelPatcher::RouteRequest("_cs_validate_page", patched_cs_validate_page, orig_cs_validate) :
             KernelPatcher::RouteRequest("_cs_validate_range", patched_cs_validate_range, orig_cs_validate);
-        if (!patcher.routeMultipleLong(KernelPatcher::KernelID, &csRoute, 1))
+        const bool routed =
+            patcher.routeMultipleLong(KernelPatcher::KernelID, &csRoute, 1);
+        ScreenT2Preflight::observerInstalled(routed);
+        if (!routed) {
             SYSLOG(MODULE_SHORT, "failed to route cs validation pages");
+        } else {
+            // The observer is installed before preflight can publish any
+            // authorization. A target observed while pending permanently
+            // fails closed for this boot.
+            ScreenT2Preflight::startPreflight();
+        }
     });
+    ScreenT2Preflight::startDiagnostics();
 }
 
 // Boot args.
