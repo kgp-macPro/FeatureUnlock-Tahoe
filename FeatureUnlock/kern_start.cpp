@@ -18,6 +18,7 @@
 #include "kern_usr_patch.hpp"
 #include "kern_model_info.hpp"
 #include "screen_t2_preflight.hpp"
+#include "sidecar_bridge_policy.hpp"
 
 #define MODULE_SHORT "fu_fix"
 
@@ -225,6 +226,15 @@ static void patched_cs_validate_page(vnode_t vp, memory_object_t pager, memory_o
     if (vn_getpath(vp, path, &pathlen) == 0) {
         // dyld_shared_cache patching
         if (UserPatcher::matchSharedCachePath(path)) {
+            // Independent exact 25F84 research matcher. It only neutralizes
+            // the MacPro7,1 immediate-true branch so native execution falls
+            // through Apple's ownership-safe generic BridgeEncode policy.
+            SidecarBridgePolicy::handleValidatedPage(
+                path,
+                page_offset,
+                data
+            );
+
             // If we've already patched everything we can, exit early
             if (number_of_loops >= total_allowed_loops) {
                 return;
@@ -725,13 +735,22 @@ static void detectBootArgs() {
     force_universal_control = checkKernelArgument("-force_uni_control");
     const bool screenSelectorRequested =
         checkKernelArgument("-cdfxscreen");
+    const bool sidecarBridgePolicyRequested =
+        checkKernelArgument("-cdfxsidecar");
 #if defined(__x86_64__)
+    const bool darwin25Eligible =
+        getKernelVersion() == KernelVersion::Tahoe;
     ScreenT2Preflight::configure(
         screenSelectorRequested,
-        getKernelVersion() == KernelVersion::Tahoe
+        darwin25Eligible
+    );
+    SidecarBridgePolicy::configure(
+        sidecarBridgePolicyRequested,
+        darwin25Eligible
     );
 #else
     ScreenT2Preflight::configure(screenSelectorRequested, false);
+    SidecarBridgePolicy::configure(sidecarBridgePolicyRequested, false);
 #endif
 }
 
@@ -762,6 +781,7 @@ static void pluginStart() {
         }
     });
     ScreenT2Preflight::startDiagnostics();
+    SidecarBridgePolicy::startDiagnostics();
 }
 
 // Boot args.
