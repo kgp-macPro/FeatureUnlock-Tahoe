@@ -9,6 +9,10 @@
 #include <Headers/kern_api.hpp>
 #include <Headers/kern_user.hpp>
 #include <Headers/kern_devinfo.hpp>
+#include <stdatomic.h>
+#include <kern/clock.h>
+#include <kern/thread_call.h>
+#include <mach/clock_types.h>
 #include <sys/sysctl.h>
 #include "kern_dyld_patch.hpp"
 #include "kern_usr_patch.hpp"
@@ -24,6 +28,11 @@ bool allow_sidecar_ipad;
 bool disable_sidecar_mac;
 bool disable_nightshift;
 bool force_universal_control;
+
+// This opt-in is private to the native TCP Screen Mirroring route-selector
+// diagnostic. It does not enable a codec, VideoProcessing, or Sidecar patch.
+bool cdfx_screen_selector_requested;
+bool cdfx_screen_selector_eligible;
 
 // OS Feature Set
 bool os_supports_nightshift_old;
@@ -88,6 +97,1237 @@ uint64_t start_time;
 uint64_t current_time;
 
 bool time_to_exit = false;
+
+#pragma mark - Native TCP Screen Mirroring route selector
+
+// AirPlaySender's screen-specific policy computes
+// AVConferenceBasedMirroringAvailable and stores it for the common stream
+// factory. T2 changes only the unique final true normalization into false, so
+// Apple's unmodified factory selects APEndpointStreamScreenCreate. Direct
+// constructor substitution is deliberately avoided because it would bypass
+// Apple's branch-specific argument preparation and ownership.
+//
+// The target belongs to outgoing AirPlay Screen Mirroring. Sidecar does not
+// use this selector and is intentionally excluded. Every runtime context is
+// exact and the candidate fails closed on a missing, moved, duplicate, mixed,
+// or already-replaced context.
+static constexpr char cdfxScreenSelectorSharedCachePath[] =
+    "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/"
+    "dyld_shared_cache_x86_64h.02";
+static constexpr char cdfxScreenSelectorTargetSubcache[] =
+    "dyld_shared_cache_x86_64h.02";
+static constexpr char cdfxScreenSelectorVersion[] = "1.2.0";
+static constexpr char cdfxScreenSelectorScope[] =
+    "outgoing-AirPlay-Screen-Mirroring-exact-multicontext-native-TCP-"
+    "route-selector-only";
+static constexpr size_t cdfxScreenSelectorResultOffset = 0x29;
+static constexpr size_t cdfxScreenSelectorResultLength = 3;
+static constexpr size_t cdfxScreenSelectorContextLength = 96;
+
+static constexpr uint8_t cdfxScreenSelector25F71OriginalContext[] {
+    0x84, 0xC0, 0x0F, 0x84, 0x87, 0x00, 0x00, 0x00,
+    0xE8, 0xCD, 0x00, 0x09, 0x00, 0x84, 0xC0, 0x74,
+    0x7E, 0x49, 0x8B, 0x7E, 0x28, 0x48, 0x8D, 0x05,
+    0xEC, 0x00, 0x7F, 0x3A, 0x48, 0x8B, 0x30, 0x31,
+    0xD2, 0xE8, 0x60, 0x00, 0x09, 0x00, 0x48, 0x85,
+    0xC0, 0x0F, 0x95, 0xC0, 0xEB, 0x63, 0x8B, 0x05,
+    0x2C, 0x21, 0x9A, 0x3C, 0x83, 0xF8, 0x32, 0x0F,
+    0x8F, 0xA6, 0x00, 0x00, 0x00, 0x83, 0xF8, 0xFF,
+    0x75, 0x15, 0x48, 0x8D, 0x3D, 0x17, 0x21, 0x9A,
+    0x3C, 0xBE, 0x32, 0x00, 0x00, 0x02, 0xE8, 0xF1,
+    0x14, 0x09, 0x00, 0x84, 0xC0, 0x74, 0x38, 0x48,
+    0x8B, 0x7D, 0xD0, 0xE8, 0x03, 0x7D, 0x08, 0x00
+};
+
+static constexpr uint8_t cdfxScreenSelector25F71ReplacementContext[] {
+    0x84, 0xC0, 0x0F, 0x84, 0x87, 0x00, 0x00, 0x00,
+    0xE8, 0xCD, 0x00, 0x09, 0x00, 0x84, 0xC0, 0x74,
+    0x7E, 0x49, 0x8B, 0x7E, 0x28, 0x48, 0x8D, 0x05,
+    0xEC, 0x00, 0x7F, 0x3A, 0x48, 0x8B, 0x30, 0x31,
+    0xD2, 0xE8, 0x60, 0x00, 0x09, 0x00, 0x48, 0x85,
+    0xC0, 0xB0, 0x00, 0x90, 0xEB, 0x63, 0x8B, 0x05,
+    0x2C, 0x21, 0x9A, 0x3C, 0x83, 0xF8, 0x32, 0x0F,
+    0x8F, 0xA6, 0x00, 0x00, 0x00, 0x83, 0xF8, 0xFF,
+    0x75, 0x15, 0x48, 0x8D, 0x3D, 0x17, 0x21, 0x9A,
+    0x3C, 0xBE, 0x32, 0x00, 0x00, 0x02, 0xE8, 0xF1,
+    0x14, 0x09, 0x00, 0x84, 0xC0, 0x74, 0x38, 0x48,
+    0x8B, 0x7D, 0xD0, 0xE8, 0x03, 0x7D, 0x08, 0x00
+};
+
+static constexpr uint8_t cdfxScreenSelector25F84OriginalContext[] {
+    0x84, 0xC0, 0x0F, 0x84, 0x87, 0x00, 0x00, 0x00,
+    0xE8, 0xCD, 0x00, 0x09, 0x00, 0x84, 0xC0, 0x74,
+    0x7E, 0x49, 0x8B, 0x7E, 0x28, 0x48, 0x8D, 0x05,
+    0x5C, 0x01, 0x7F, 0x3A, 0x48, 0x8B, 0x30, 0x31,
+    0xD2, 0xE8, 0x60, 0x00, 0x09, 0x00, 0x48, 0x85,
+    0xC0, 0x0F, 0x95, 0xC0, 0xEB, 0x63, 0x8B, 0x05,
+    0x2C, 0x61, 0x9A, 0x3C, 0x83, 0xF8, 0x32, 0x0F,
+    0x8F, 0xA6, 0x00, 0x00, 0x00, 0x83, 0xF8, 0xFF,
+    0x75, 0x15, 0x48, 0x8D, 0x3D, 0x17, 0x61, 0x9A,
+    0x3C, 0xBE, 0x32, 0x00, 0x00, 0x02, 0xE8, 0xF1,
+    0x14, 0x09, 0x00, 0x84, 0xC0, 0x74, 0x38, 0x48,
+    0x8B, 0x7D, 0xD0, 0xE8, 0x03, 0x7D, 0x08, 0x00
+};
+
+static constexpr uint8_t cdfxScreenSelector25F84ReplacementContext[] {
+    0x84, 0xC0, 0x0F, 0x84, 0x87, 0x00, 0x00, 0x00,
+    0xE8, 0xCD, 0x00, 0x09, 0x00, 0x84, 0xC0, 0x74,
+    0x7E, 0x49, 0x8B, 0x7E, 0x28, 0x48, 0x8D, 0x05,
+    0x5C, 0x01, 0x7F, 0x3A, 0x48, 0x8B, 0x30, 0x31,
+    0xD2, 0xE8, 0x60, 0x00, 0x09, 0x00, 0x48, 0x85,
+    0xC0, 0xB0, 0x00, 0x90, 0xEB, 0x63, 0x8B, 0x05,
+    0x2C, 0x61, 0x9A, 0x3C, 0x83, 0xF8, 0x32, 0x0F,
+    0x8F, 0xA6, 0x00, 0x00, 0x00, 0x83, 0xF8, 0xFF,
+    0x75, 0x15, 0x48, 0x8D, 0x3D, 0x17, 0x61, 0x9A,
+    0x3C, 0xBE, 0x32, 0x00, 0x00, 0x02, 0xE8, 0xF1,
+    0x14, 0x09, 0x00, 0x84, 0xC0, 0x74, 0x38, 0x48,
+    0x8B, 0x7D, 0xD0, 0xE8, 0x03, 0x7D, 0x08, 0x00
+};
+
+static constexpr uint8_t cdfxScreenSelector25G72OriginalContext[] {
+    0x84, 0xC0, 0x0F, 0x84, 0x87, 0x00, 0x00, 0x00,
+    0xE8, 0x16, 0x0B, 0x09, 0x00, 0x84, 0xC0, 0x74,
+    0x7E, 0x49, 0x8B, 0x7E, 0x28, 0x48, 0x8D, 0x05,
+    0xE9, 0x47, 0x7D, 0x3A, 0x48, 0x8B, 0x30, 0x31,
+    0xD2, 0xE8, 0xA9, 0x0A, 0x09, 0x00, 0x48, 0x85,
+    0xC0, 0x0F, 0x95, 0xC0, 0xEB, 0x63, 0x8B, 0x05,
+    0xC9, 0x01, 0x99, 0x3C, 0x83, 0xF8, 0x32, 0x0F,
+    0x8F, 0xA6, 0x00, 0x00, 0x00, 0x83, 0xF8, 0xFF,
+    0x75, 0x15, 0x48, 0x8D, 0x3D, 0xB4, 0x01, 0x99,
+    0x3C, 0xBE, 0x32, 0x00, 0x00, 0x02, 0xE8, 0x3A,
+    0x1F, 0x09, 0x00, 0x84, 0xC0, 0x74, 0x38, 0x48,
+    0x8B, 0x7D, 0xD0, 0xE8, 0x4C, 0x87, 0x08, 0x00
+};
+
+static constexpr uint8_t cdfxScreenSelector25G72ReplacementContext[] {
+    0x84, 0xC0, 0x0F, 0x84, 0x87, 0x00, 0x00, 0x00,
+    0xE8, 0x16, 0x0B, 0x09, 0x00, 0x84, 0xC0, 0x74,
+    0x7E, 0x49, 0x8B, 0x7E, 0x28, 0x48, 0x8D, 0x05,
+    0xE9, 0x47, 0x7D, 0x3A, 0x48, 0x8B, 0x30, 0x31,
+    0xD2, 0xE8, 0xA9, 0x0A, 0x09, 0x00, 0x48, 0x85,
+    0xC0, 0xB0, 0x00, 0x90, 0xEB, 0x63, 0x8B, 0x05,
+    0xC9, 0x01, 0x99, 0x3C, 0x83, 0xF8, 0x32, 0x0F,
+    0x8F, 0xA6, 0x00, 0x00, 0x00, 0x83, 0xF8, 0xFF,
+    0x75, 0x15, 0x48, 0x8D, 0x3D, 0xB4, 0x01, 0x99,
+    0x3C, 0xBE, 0x32, 0x00, 0x00, 0x02, 0xE8, 0x3A,
+    0x1F, 0x09, 0x00, 0x84, 0xC0, 0x74, 0x38, 0x48,
+    0x8B, 0x7D, 0xD0, 0xE8, 0x4C, 0x87, 0x08, 0x00
+};
+
+enum class CdfxScreenSelectorContextIdentity : uint32_t {
+    None = 0,
+    Build25F71,
+    Build25F84,
+    Build25G72
+};
+
+struct CdfxScreenSelectorDescriptor {
+    CdfxScreenSelectorContextIdentity identity;
+    const char *diagnosticBuildLabel;
+    const char *targetImageUUID;
+    const char *targetVnode;
+    const char *targetSubcache;
+    memory_object_offset_t validationPageOffset;
+    size_t contextPageOffset;
+    size_t selectorPageOffset;
+    size_t selectorContextOffset;
+    size_t commonStorePageOffset;
+    const uint8_t *originalContext;
+    const uint8_t *replacementContext;
+    size_t contextLength;
+};
+
+static constexpr CdfxScreenSelectorDescriptor
+cdfxScreenSelectorDescriptors[] {
+    {
+        CdfxScreenSelectorContextIdentity::Build25F71,
+        "25F71",
+        "8DF5C224-1F77-334F-BF1E-B96F56953D24",
+        cdfxScreenSelectorSharedCachePath,
+        cdfxScreenSelectorTargetSubcache,
+        0x6296000ULL,
+        0xF50,
+        0xF79,
+        cdfxScreenSelectorResultOffset,
+        0xFE7,
+        cdfxScreenSelector25F71OriginalContext,
+        cdfxScreenSelector25F71ReplacementContext,
+        sizeof(cdfxScreenSelector25F71OriginalContext)
+    },
+    {
+        CdfxScreenSelectorContextIdentity::Build25F84,
+        "25F84",
+        "8DF5C224-1F77-334F-BF1E-B96F56953D24",
+        cdfxScreenSelectorSharedCachePath,
+        cdfxScreenSelectorTargetSubcache,
+        0x6296000ULL,
+        0xF50,
+        0xF79,
+        cdfxScreenSelectorResultOffset,
+        0xFE7,
+        cdfxScreenSelector25F84OriginalContext,
+        cdfxScreenSelector25F84ReplacementContext,
+        sizeof(cdfxScreenSelector25F84OriginalContext)
+    },
+    {
+        CdfxScreenSelectorContextIdentity::Build25G72,
+        "25G72",
+        "BBF6F620-20CE-306A-BABE-57D3102B6AE4",
+        cdfxScreenSelectorSharedCachePath,
+        cdfxScreenSelectorTargetSubcache,
+        0x62B4000ULL,
+        0xE53,
+        0xE7C,
+        cdfxScreenSelectorResultOffset,
+        0xEEA,
+        cdfxScreenSelector25G72OriginalContext,
+        cdfxScreenSelector25G72ReplacementContext,
+        sizeof(cdfxScreenSelector25G72OriginalContext)
+    }
+};
+
+static constexpr size_t cdfxScreenSelectorDescriptorCount =
+    sizeof(cdfxScreenSelectorDescriptors) /
+        sizeof(cdfxScreenSelectorDescriptors[0]);
+
+enum class CdfxScreenSelectorStage : uint32_t {
+    Unrequested = 0,
+    Eligible,
+    TargetVnodeObserved,
+    TargetPageObserved,
+    ContextUnique,
+    Applied,
+    OriginalContextMissing,
+    ContextAmbiguous,
+    ReplacementAlreadyPresent,
+    FailedClosed
+};
+
+enum class CdfxScreenSelectorFailReason : uint32_t {
+    None = 0,
+    UnsupportedArchitecture,
+    UnsupportedOperatingSystem,
+    NullPageData,
+    DescriptorGeometryInvalid,
+    DescriptorIdentityInvalid,
+    OriginalContextMissing,
+    DuplicateOriginalContext,
+    DuplicateReplacementContext,
+    MixedOriginalAndReplacement,
+    OriginalContextMisplaced,
+    ReplacementContextMisplaced,
+    UnexpectedSelectorBytes,
+    ReplacementAlreadyPresent,
+    PostWriteVerificationFailed,
+    UnexpectedMatchState
+};
+
+static constexpr uint32_t cdfxScreenSelectorStageMask = 0xFFU;
+static constexpr uint32_t cdfxScreenSelectorReasonMask = 0xFFU;
+static constexpr uint32_t cdfxScreenSelectorCountMask = 0x3U;
+static constexpr uint32_t cdfxScreenSelectorIdentityMask = 0x3U;
+static constexpr uint32_t cdfxScreenSelectorReasonShift = 8U;
+static constexpr uint32_t cdfxScreenSelectorOriginalCountShift = 16U;
+static constexpr uint32_t cdfxScreenSelectorReplacementCountShift = 18U;
+static constexpr uint32_t cdfxScreenSelectorIdentityShift = 20U;
+static constexpr uint32_t cdfxScreenSelectorMaxMatchCount = 2U;
+
+static _Atomic(uint32_t) cdfxScreenSelectorStatus =
+    ATOMIC_VAR_INIT(
+        static_cast<uint32_t>(CdfxScreenSelectorStage::Unrequested)
+    );
+static _Atomic(uint32_t) cdfxScreenSelectorZeroPageMask =
+    ATOMIC_VAR_INIT(0U);
+static constexpr uint32_t cdfxScreenSelector25FPageZeroBit = 1U << 0;
+static constexpr uint32_t cdfxScreenSelector25GPageZeroBit = 1U << 1;
+static constexpr uint32_t cdfxScreenSelectorAllCandidatePagesZeroMask =
+    cdfxScreenSelector25FPageZeroBit |
+        cdfxScreenSelector25GPageZeroBit;
+static_assert(
+    ATOMIC_INT_LOCK_FREE == 2,
+    "Screen selector diagnostics require lock-free 32-bit atomics"
+);
+
+static constexpr uint32_t cdfxScreenSelectorPublisherInitialDelaySeconds =
+    2U;
+static constexpr uint32_t cdfxScreenSelectorPublisherEarlyIntervalSeconds =
+    5U;
+static constexpr uint32_t cdfxScreenSelectorPublisherLongIntervalSeconds =
+    60U;
+static constexpr uint32_t cdfxScreenSelectorPublisherEarlyPasses = 180U;
+
+static thread_call_t cdfxScreenSelectorPublisherCall {};
+static uint32_t cdfxScreenSelectorPublisherPasses {};
+
+static_assert(
+    cdfxScreenSelectorDescriptorCount == 3,
+    "Screen selector exact-context table must contain three records"
+);
+
+#define CDFX_VALIDATE_SCREEN_SELECTOR_CONTEXT(                         \
+    original, replacement, contextPageOffset, selectorPageOffset,     \
+    commonStorePageOffset)                                            \
+    static_assert(                                                    \
+        sizeof(original) == cdfxScreenSelectorContextLength,          \
+        "Screen selector context must remain exactly 96 bytes"       \
+    );                                                                \
+    static_assert(                                                    \
+        sizeof(replacement) == sizeof(original),                      \
+        "Screen selector replacement must preserve context length"   \
+    );                                                                \
+    static_assert(                                                    \
+        contextPageOffset + sizeof(original) <= PAGE_SIZE,            \
+        "Screen selector context must remain within one page"        \
+    );                                                                \
+    static_assert(                                                    \
+        selectorPageOffset ==                                        \
+            contextPageOffset + cdfxScreenSelectorResultOffset,       \
+        "Screen selector page coordinate must match the context"     \
+    );                                                                \
+    static_assert(                                                    \
+        selectorPageOffset + cdfxScreenSelectorResultLength <=        \
+            PAGE_SIZE,                                                \
+        "Screen selector mutation must remain in the current page"   \
+    );                                                                \
+    static_assert(                                                    \
+        contextPageOffset + sizeof(original) <=                       \
+            commonStorePageOffset,                                   \
+        "Screen selector context must precede the common store"      \
+    );                                                                \
+    static_assert(                                                    \
+        original[cdfxScreenSelectorResultOffset] == 0x0F &&           \
+        original[cdfxScreenSelectorResultOffset + 1] == 0x95 &&       \
+        original[cdfxScreenSelectorResultOffset + 2] == 0xC0,         \
+        "Screen selector original must remain setne al"              \
+    );                                                                \
+    static_assert(                                                    \
+        replacement[cdfxScreenSelectorResultOffset] == 0xB0 &&        \
+        replacement[cdfxScreenSelectorResultOffset + 1] == 0x00 &&    \
+        replacement[cdfxScreenSelectorResultOffset + 2] == 0x90,      \
+        "Screen selector replacement must remain mov al,0; nop"      \
+    )
+
+CDFX_VALIDATE_SCREEN_SELECTOR_CONTEXT(
+    cdfxScreenSelector25F71OriginalContext,
+    cdfxScreenSelector25F71ReplacementContext,
+    0xF50,
+    0xF79,
+    0xFE7
+);
+CDFX_VALIDATE_SCREEN_SELECTOR_CONTEXT(
+    cdfxScreenSelector25F84OriginalContext,
+    cdfxScreenSelector25F84ReplacementContext,
+    0xF50,
+    0xF79,
+    0xFE7
+);
+CDFX_VALIDATE_SCREEN_SELECTOR_CONTEXT(
+    cdfxScreenSelector25G72OriginalContext,
+    cdfxScreenSelector25G72ReplacementContext,
+    0xE53,
+    0xE7C,
+    0xEEA
+);
+
+#undef CDFX_VALIDATE_SCREEN_SELECTOR_CONTEXT
+
+static constexpr uint32_t cdfxBoundScreenSelectorMatchCount(size_t count) {
+    return count < cdfxScreenSelectorMaxMatchCount ?
+        static_cast<uint32_t>(count) :
+        cdfxScreenSelectorMaxMatchCount;
+}
+
+static constexpr uint32_t cdfxPackScreenSelectorStatus(
+    CdfxScreenSelectorStage stage,
+    CdfxScreenSelectorFailReason reason =
+        CdfxScreenSelectorFailReason::None,
+    size_t originalMatches = 0,
+    size_t replacementMatches = 0,
+    CdfxScreenSelectorContextIdentity identity =
+        CdfxScreenSelectorContextIdentity::None
+) {
+    return static_cast<uint32_t>(stage) |
+        (static_cast<uint32_t>(reason) <<
+            cdfxScreenSelectorReasonShift) |
+        (cdfxBoundScreenSelectorMatchCount(originalMatches) <<
+            cdfxScreenSelectorOriginalCountShift) |
+        (cdfxBoundScreenSelectorMatchCount(replacementMatches) <<
+            cdfxScreenSelectorReplacementCountShift) |
+        ((static_cast<uint32_t>(identity) &
+            cdfxScreenSelectorIdentityMask) <<
+            cdfxScreenSelectorIdentityShift);
+}
+
+static constexpr CdfxScreenSelectorStage cdfxScreenSelectorStage(
+    uint32_t packedStatus
+) {
+    return static_cast<CdfxScreenSelectorStage>(
+        packedStatus & cdfxScreenSelectorStageMask
+    );
+}
+
+static constexpr CdfxScreenSelectorFailReason
+cdfxScreenSelectorFailReason(uint32_t packedStatus) {
+    return static_cast<CdfxScreenSelectorFailReason>(
+        (packedStatus >> cdfxScreenSelectorReasonShift) &
+            cdfxScreenSelectorReasonMask
+    );
+}
+
+static constexpr uint32_t cdfxScreenSelectorOriginalMatchCount(
+    uint32_t packedStatus
+) {
+    return (
+        packedStatus >> cdfxScreenSelectorOriginalCountShift
+    ) & cdfxScreenSelectorCountMask;
+}
+
+static constexpr uint32_t cdfxScreenSelectorReplacementMatchCount(
+    uint32_t packedStatus
+) {
+    return (
+        packedStatus >> cdfxScreenSelectorReplacementCountShift
+    ) & cdfxScreenSelectorCountMask;
+}
+
+static constexpr CdfxScreenSelectorContextIdentity
+cdfxScreenSelectorContextIdentity(uint32_t packedStatus) {
+    return static_cast<CdfxScreenSelectorContextIdentity>(
+        (packedStatus >> cdfxScreenSelectorIdentityShift) &
+            cdfxScreenSelectorIdentityMask
+    );
+}
+
+static inline void cdfxAdvanceScreenSelectorStatus(
+    CdfxScreenSelectorStage stage,
+    CdfxScreenSelectorFailReason reason =
+        CdfxScreenSelectorFailReason::None,
+    size_t originalMatches = 0,
+    size_t replacementMatches = 0,
+    CdfxScreenSelectorContextIdentity identity =
+        CdfxScreenSelectorContextIdentity::None
+) {
+    const uint32_t desired = cdfxPackScreenSelectorStatus(
+        stage,
+        reason,
+        originalMatches,
+        replacementMatches,
+        identity
+    );
+    uint32_t current = atomic_load_explicit(
+        &cdfxScreenSelectorStatus,
+        memory_order_relaxed
+    );
+
+    while (
+        static_cast<uint32_t>(stage) >
+            static_cast<uint32_t>(cdfxScreenSelectorStage(current)) &&
+        !atomic_compare_exchange_weak_explicit(
+            &cdfxScreenSelectorStatus,
+            &current,
+            desired,
+            memory_order_release,
+            memory_order_relaxed
+        )
+    ) {}
+}
+
+static bool cdfxScreenSelectorStageIsFailure(
+    CdfxScreenSelectorStage stage
+) {
+    return stage == CdfxScreenSelectorStage::OriginalContextMissing ||
+        stage == CdfxScreenSelectorStage::ContextAmbiguous ||
+        stage == CdfxScreenSelectorStage::ReplacementAlreadyPresent ||
+        stage == CdfxScreenSelectorStage::FailedClosed;
+}
+
+static bool cdfxScreenSelectorStageIsTerminal(
+    CdfxScreenSelectorStage stage
+) {
+    return stage == CdfxScreenSelectorStage::Unrequested ||
+        stage == CdfxScreenSelectorStage::Applied ||
+        cdfxScreenSelectorStageIsFailure(stage);
+}
+
+struct CdfxScreenSelectorMatchState {
+    size_t originalMatches;
+    size_t replacementMatches;
+    size_t originalMatchOffset;
+    size_t replacementMatchOffset;
+};
+
+static inline bool cdfxScreenSelectorDescriptorGeometryIsValid(
+    const CdfxScreenSelectorDescriptor &descriptor
+) {
+    return descriptor.targetVnode != nullptr &&
+        descriptor.targetSubcache != nullptr &&
+        descriptor.targetImageUUID != nullptr &&
+        descriptor.diagnosticBuildLabel != nullptr &&
+        descriptor.originalContext != nullptr &&
+        descriptor.replacementContext != nullptr &&
+        descriptor.contextLength == cdfxScreenSelectorContextLength &&
+        descriptor.contextPageOffset + descriptor.contextLength <= PAGE_SIZE &&
+        descriptor.selectorContextOffset == cdfxScreenSelectorResultOffset &&
+        descriptor.selectorPageOffset ==
+            descriptor.contextPageOffset +
+                descriptor.selectorContextOffset &&
+        descriptor.selectorContextOffset +
+            cdfxScreenSelectorResultLength <= descriptor.contextLength &&
+        descriptor.selectorPageOffset +
+            cdfxScreenSelectorResultLength <= PAGE_SIZE &&
+        descriptor.contextPageOffset + descriptor.contextLength <=
+            descriptor.commonStorePageOffset;
+}
+
+static inline bool cdfxScreenSelectorDescriptorIdentityIsValid(
+    const CdfxScreenSelectorDescriptor &descriptor
+) {
+    if (strcmp(
+            descriptor.targetVnode,
+            cdfxScreenSelectorSharedCachePath
+        ) != 0 ||
+        strcmp(
+            descriptor.targetSubcache,
+            cdfxScreenSelectorTargetSubcache
+        ) != 0) {
+        return false;
+    }
+
+    switch (descriptor.identity) {
+        case CdfxScreenSelectorContextIdentity::Build25F71:
+            return strcmp(
+                descriptor.targetImageUUID,
+                "8DF5C224-1F77-334F-BF1E-B96F56953D24"
+            ) == 0 &&
+                strcmp(descriptor.diagnosticBuildLabel, "25F71") == 0;
+        case CdfxScreenSelectorContextIdentity::Build25F84:
+            return strcmp(
+                descriptor.targetImageUUID,
+                "8DF5C224-1F77-334F-BF1E-B96F56953D24"
+            ) == 0 &&
+                strcmp(descriptor.diagnosticBuildLabel, "25F84") == 0;
+        case CdfxScreenSelectorContextIdentity::Build25G72:
+            return strcmp(
+                descriptor.targetImageUUID,
+                "BBF6F620-20CE-306A-BABE-57D3102B6AE4"
+            ) == 0 &&
+                strcmp(descriptor.diagnosticBuildLabel, "25G72") == 0;
+        case CdfxScreenSelectorContextIdentity::None:
+            return false;
+    }
+    return false;
+}
+
+static inline void cdfxCountScreenSelectorMatches(
+    const uint8_t *bytes,
+    const CdfxScreenSelectorDescriptor &descriptor,
+    CdfxScreenSelectorMatchState &matches
+) {
+    matches = {};
+    const size_t lastContextOffset =
+        PAGE_SIZE - descriptor.contextLength;
+    for (size_t offset = 0; offset <= lastContextOffset; offset++) {
+        if (memcmp(
+            bytes + offset,
+            descriptor.originalContext,
+            descriptor.contextLength
+        ) == 0) {
+            matches.originalMatchOffset = offset;
+            if (matches.originalMatches <
+                    cdfxScreenSelectorMaxMatchCount) {
+                matches.originalMatches++;
+            }
+        }
+
+        if (memcmp(
+            bytes + offset,
+            descriptor.replacementContext,
+            descriptor.contextLength
+        ) == 0) {
+            matches.replacementMatchOffset = offset;
+            if (matches.replacementMatches <
+                    cdfxScreenSelectorMaxMatchCount) {
+                matches.replacementMatches++;
+            }
+        }
+    }
+}
+
+static inline bool cdfxScreenSelectorExactSiteHasUnexpectedSelector(
+    const uint8_t *bytes,
+    const CdfxScreenSelectorDescriptor &descriptor
+) {
+    const uint8_t *candidate = bytes + descriptor.contextPageOffset;
+    for (size_t index = 0; index < descriptor.contextLength; index++) {
+        if (index >= descriptor.selectorContextOffset &&
+            index < descriptor.selectorContextOffset +
+                cdfxScreenSelectorResultLength) {
+            continue;
+        }
+        if (candidate[index] != descriptor.originalContext[index]) {
+            return false;
+        }
+    }
+
+    const uint8_t *selector =
+        candidate + descriptor.selectorContextOffset;
+    const bool originalSelector =
+        memcmp(
+            selector,
+            descriptor.originalContext +
+                descriptor.selectorContextOffset,
+            cdfxScreenSelectorResultLength
+        ) == 0;
+    const bool replacementSelector =
+        memcmp(
+            selector,
+            descriptor.replacementContext +
+                descriptor.selectorContextOffset,
+            cdfxScreenSelectorResultLength
+        ) == 0;
+    return !originalSelector && !replacementSelector;
+}
+
+static constexpr uint32_t cdfxScreenSelectorZeroPageBit(
+    memory_object_offset_t pageOffset
+) {
+    return pageOffset == 0x6296000ULL ?
+        cdfxScreenSelector25FPageZeroBit :
+        (pageOffset == 0x62B4000ULL ?
+            cdfxScreenSelector25GPageZeroBit :
+            0U);
+}
+
+static const CdfxScreenSelectorDescriptor *
+cdfxScreenSelectorDescriptorForIdentity(
+    CdfxScreenSelectorContextIdentity identity
+) {
+    for (size_t index = 0;
+         index < cdfxScreenSelectorDescriptorCount;
+         index++) {
+        if (cdfxScreenSelectorDescriptors[index].identity == identity) {
+            return &cdfxScreenSelectorDescriptors[index];
+        }
+    }
+    return nullptr;
+}
+
+static inline void applyCdfxScreenSelector(
+    const char *path,
+    memory_object_offset_t pageOffset,
+    const void *data
+) {
+    if (!cdfx_screen_selector_eligible || path == nullptr ||
+        strcmp(path, cdfxScreenSelectorSharedCachePath) != 0) {
+        return;
+    }
+
+    cdfxAdvanceScreenSelectorStatus(
+        CdfxScreenSelectorStage::TargetVnodeObserved
+    );
+
+    bool pageHasApplicableDescriptor = false;
+    for (size_t index = 0;
+         index < cdfxScreenSelectorDescriptorCount;
+         index++) {
+        if (pageOffset ==
+                cdfxScreenSelectorDescriptors[index].
+                    validationPageOffset) {
+            pageHasApplicableDescriptor = true;
+            break;
+        }
+    }
+    if (!pageHasApplicableDescriptor) {
+        return;
+    }
+
+    cdfxAdvanceScreenSelectorStatus(
+        CdfxScreenSelectorStage::TargetPageObserved
+    );
+
+    if (data == nullptr) {
+        cdfxAdvanceScreenSelectorStatus(
+            CdfxScreenSelectorStage::FailedClosed,
+            CdfxScreenSelectorFailReason::NullPageData
+        );
+        return;
+    }
+
+    const uint32_t statusBeforeScan = atomic_load_explicit(
+        &cdfxScreenSelectorStatus,
+        memory_order_acquire
+    );
+    const CdfxScreenSelectorStage stageBeforeScan =
+        cdfxScreenSelectorStage(statusBeforeScan);
+    if (cdfxScreenSelectorStageIsFailure(stageBeforeScan)) {
+        return;
+    }
+    const bool previouslyApplied =
+        stageBeforeScan == CdfxScreenSelectorStage::Applied;
+
+    const auto bytes = static_cast<const uint8_t *>(data);
+    CdfxScreenSelectorMatchState
+        matches[cdfxScreenSelectorDescriptorCount] {};
+    bool applicable[cdfxScreenSelectorDescriptorCount] {};
+    size_t totalOriginalMatches = 0;
+    size_t totalReplacementMatches = 0;
+    size_t selectedOriginalIndex = cdfxScreenSelectorDescriptorCount;
+    size_t selectedReplacementIndex = cdfxScreenSelectorDescriptorCount;
+    bool originalMisplaced = false;
+    bool replacementMisplaced = false;
+    bool unexpectedSelector = false;
+
+    for (size_t index = 0;
+         index < cdfxScreenSelectorDescriptorCount;
+         index++) {
+        const auto &descriptor = cdfxScreenSelectorDescriptors[index];
+        if (descriptor.validationPageOffset != pageOffset) {
+            continue;
+        }
+        applicable[index] = true;
+        if (!cdfxScreenSelectorDescriptorGeometryIsValid(descriptor)) {
+            cdfxAdvanceScreenSelectorStatus(
+                CdfxScreenSelectorStage::FailedClosed,
+                CdfxScreenSelectorFailReason::DescriptorGeometryInvalid
+            );
+            return;
+        }
+        if (!cdfxScreenSelectorDescriptorIdentityIsValid(descriptor)) {
+            cdfxAdvanceScreenSelectorStatus(
+                CdfxScreenSelectorStage::FailedClosed,
+                CdfxScreenSelectorFailReason::DescriptorIdentityInvalid
+            );
+            return;
+        }
+
+        cdfxCountScreenSelectorMatches(bytes, descriptor, matches[index]);
+        totalOriginalMatches += matches[index].originalMatches;
+        totalReplacementMatches += matches[index].replacementMatches;
+        if (matches[index].originalMatches != 0) {
+            selectedOriginalIndex = index;
+        }
+        if (matches[index].replacementMatches != 0) {
+            selectedReplacementIndex = index;
+        }
+        originalMisplaced = originalMisplaced ||
+            (matches[index].originalMatches == 1 &&
+                matches[index].originalMatchOffset !=
+                    descriptor.contextPageOffset);
+        replacementMisplaced = replacementMisplaced ||
+            (matches[index].replacementMatches == 1 &&
+                matches[index].replacementMatchOffset !=
+                    descriptor.contextPageOffset);
+        unexpectedSelector = unexpectedSelector ||
+            cdfxScreenSelectorExactSiteHasUnexpectedSelector(
+                bytes,
+                descriptor
+            );
+    }
+
+    const bool ambiguous =
+        totalOriginalMatches > 1 ||
+        totalReplacementMatches > 1 ||
+        (totalOriginalMatches != 0 &&
+            totalReplacementMatches != 0) ||
+        originalMisplaced ||
+        replacementMisplaced;
+    if (ambiguous) {
+        CdfxScreenSelectorFailReason reason =
+            CdfxScreenSelectorFailReason::UnexpectedMatchState;
+        if (totalOriginalMatches > 1) {
+            reason =
+                CdfxScreenSelectorFailReason::DuplicateOriginalContext;
+        } else if (totalReplacementMatches > 1) {
+            reason =
+                CdfxScreenSelectorFailReason::DuplicateReplacementContext;
+        } else if (
+            totalOriginalMatches != 0 &&
+                totalReplacementMatches != 0
+        ) {
+            reason =
+                CdfxScreenSelectorFailReason::MixedOriginalAndReplacement;
+        } else if (originalMisplaced) {
+            reason =
+                CdfxScreenSelectorFailReason::OriginalContextMisplaced;
+        } else if (replacementMisplaced) {
+            reason =
+                CdfxScreenSelectorFailReason::ReplacementContextMisplaced;
+        }
+
+        cdfxAdvanceScreenSelectorStatus(
+            previouslyApplied ?
+                CdfxScreenSelectorStage::FailedClosed :
+                CdfxScreenSelectorStage::ContextAmbiguous,
+            reason,
+            totalOriginalMatches,
+            totalReplacementMatches
+        );
+        return;
+    }
+
+    if (totalOriginalMatches == 0 &&
+        totalReplacementMatches == 1) {
+        const auto &descriptor =
+            cdfxScreenSelectorDescriptors[selectedReplacementIndex];
+        if (!previouslyApplied) {
+            cdfxAdvanceScreenSelectorStatus(
+                CdfxScreenSelectorStage::ReplacementAlreadyPresent,
+                CdfxScreenSelectorFailReason::
+                    ReplacementAlreadyPresent,
+                totalOriginalMatches,
+                totalReplacementMatches,
+                descriptor.identity
+            );
+        }
+        return;
+    }
+
+    if (totalOriginalMatches == 0 &&
+        totalReplacementMatches == 0) {
+        if (unexpectedSelector) {
+            cdfxAdvanceScreenSelectorStatus(
+                CdfxScreenSelectorStage::FailedClosed,
+                CdfxScreenSelectorFailReason::UnexpectedSelectorBytes
+            );
+            return;
+        }
+
+        const uint32_t zeroPageBit =
+            cdfxScreenSelectorZeroPageBit(pageOffset);
+        const uint32_t zeroPageMask =
+            atomic_fetch_or_explicit(
+                &cdfxScreenSelectorZeroPageMask,
+                zeroPageBit,
+                memory_order_acq_rel
+            ) | zeroPageBit;
+        if ((zeroPageMask &
+                cdfxScreenSelectorAllCandidatePagesZeroMask) ==
+                cdfxScreenSelectorAllCandidatePagesZeroMask) {
+            cdfxAdvanceScreenSelectorStatus(
+                previouslyApplied ?
+                    CdfxScreenSelectorStage::FailedClosed :
+                    CdfxScreenSelectorStage::OriginalContextMissing,
+                CdfxScreenSelectorFailReason::OriginalContextMissing
+            );
+        }
+        return;
+    }
+
+    if (totalOriginalMatches != 1 ||
+        totalReplacementMatches != 0 ||
+        selectedOriginalIndex >= cdfxScreenSelectorDescriptorCount) {
+        cdfxAdvanceScreenSelectorStatus(
+            CdfxScreenSelectorStage::FailedClosed,
+            CdfxScreenSelectorFailReason::UnexpectedMatchState,
+            totalOriginalMatches,
+            totalReplacementMatches
+        );
+        return;
+    }
+
+    const auto &selectedDescriptor =
+        cdfxScreenSelectorDescriptors[selectedOriginalIndex];
+    const auto &selectedMatches = matches[selectedOriginalIndex];
+    if (selectedMatches.originalMatches != 1 ||
+        selectedMatches.originalMatchOffset !=
+            selectedDescriptor.contextPageOffset ||
+        memcmp(
+            bytes + selectedDescriptor.selectorPageOffset,
+            selectedDescriptor.originalContext +
+                selectedDescriptor.selectorContextOffset,
+            cdfxScreenSelectorResultLength
+        ) != 0) {
+        cdfxAdvanceScreenSelectorStatus(
+            CdfxScreenSelectorStage::FailedClosed,
+            CdfxScreenSelectorFailReason::UnexpectedSelectorBytes,
+            totalOriginalMatches,
+            totalReplacementMatches,
+            selectedDescriptor.identity
+        );
+        return;
+    }
+
+    cdfxAdvanceScreenSelectorStatus(
+        CdfxScreenSelectorStage::ContextUnique,
+        CdfxScreenSelectorFailReason::None,
+        totalOriginalMatches,
+        totalReplacementMatches,
+        selectedDescriptor.identity
+    );
+
+    auto mutableBytes = const_cast<uint8_t *>(bytes);
+    for (size_t index = 0;
+         index < cdfxScreenSelectorResultLength;
+         index++) {
+        mutableBytes[
+            selectedDescriptor.selectorPageOffset + index
+        ] = selectedDescriptor.replacementContext[
+            selectedDescriptor.selectorContextOffset + index
+        ];
+    }
+
+    bool postWriteVerified = true;
+    for (size_t index = 0;
+         index < cdfxScreenSelectorDescriptorCount;
+         index++) {
+        if (!applicable[index]) {
+            continue;
+        }
+        CdfxScreenSelectorMatchState postWriteMatches {};
+        cdfxCountScreenSelectorMatches(
+            bytes,
+            cdfxScreenSelectorDescriptors[index],
+            postWriteMatches
+        );
+        if (index == selectedOriginalIndex) {
+            postWriteVerified = postWriteVerified &&
+                postWriteMatches.originalMatches == 0 &&
+                postWriteMatches.replacementMatches == 1 &&
+                postWriteMatches.replacementMatchOffset ==
+                    selectedDescriptor.contextPageOffset;
+        } else {
+            postWriteVerified = postWriteVerified &&
+                postWriteMatches.originalMatches == 0 &&
+                postWriteMatches.replacementMatches == 0;
+        }
+    }
+
+    if (!postWriteVerified) {
+        for (size_t index = 0;
+             index < cdfxScreenSelectorResultLength;
+             index++) {
+            mutableBytes[
+                selectedDescriptor.selectorPageOffset + index
+            ] = selectedDescriptor.originalContext[
+                selectedDescriptor.selectorContextOffset + index
+            ];
+        }
+        cdfxAdvanceScreenSelectorStatus(
+            CdfxScreenSelectorStage::FailedClosed,
+            CdfxScreenSelectorFailReason::PostWriteVerificationFailed,
+            totalOriginalMatches,
+            totalReplacementMatches,
+            selectedDescriptor.identity
+        );
+        return;
+    }
+
+    cdfxAdvanceScreenSelectorStatus(
+        CdfxScreenSelectorStage::Applied,
+        CdfxScreenSelectorFailReason::None,
+        totalOriginalMatches,
+        totalReplacementMatches,
+        selectedDescriptor.identity
+    );
+}
+
+static const char *cdfxScreenSelectorStageName(
+    CdfxScreenSelectorStage stage
+) {
+    switch (stage) {
+        case CdfxScreenSelectorStage::Unrequested:
+            return "screen-selector-unrequested";
+        case CdfxScreenSelectorStage::Eligible:
+            return "screen-selector-eligible";
+        case CdfxScreenSelectorStage::TargetVnodeObserved:
+            return "screen-selector-target-vnode-observed";
+        case CdfxScreenSelectorStage::TargetPageObserved:
+            return "screen-selector-target-page-observed";
+        case CdfxScreenSelectorStage::ContextUnique:
+            return "screen-selector-context-unique";
+        case CdfxScreenSelectorStage::Applied:
+            return "screen-selector-applied";
+        case CdfxScreenSelectorStage::OriginalContextMissing:
+            return "screen-selector-original-context-missing";
+        case CdfxScreenSelectorStage::ContextAmbiguous:
+            return "screen-selector-context-ambiguous";
+        case CdfxScreenSelectorStage::ReplacementAlreadyPresent:
+            return "screen-selector-replacement-already-present";
+        case CdfxScreenSelectorStage::FailedClosed:
+            return "screen-selector-failed-closed";
+    }
+
+    return "screen-selector-invalid";
+}
+
+static const char *cdfxScreenSelectorFailReasonName(
+    CdfxScreenSelectorFailReason reason
+) {
+    switch (reason) {
+        case CdfxScreenSelectorFailReason::None:
+            return "none";
+        case CdfxScreenSelectorFailReason::UnsupportedArchitecture:
+            return "unsupported-architecture";
+        case CdfxScreenSelectorFailReason::UnsupportedOperatingSystem:
+            return "unsupported-operating-system";
+        case CdfxScreenSelectorFailReason::NullPageData:
+            return "null-page-data";
+        case CdfxScreenSelectorFailReason::DescriptorGeometryInvalid:
+            return "descriptor-geometry-invalid";
+        case CdfxScreenSelectorFailReason::DescriptorIdentityInvalid:
+            return "descriptor-identity-invalid";
+        case CdfxScreenSelectorFailReason::OriginalContextMissing:
+            return "original-context-missing";
+        case CdfxScreenSelectorFailReason::DuplicateOriginalContext:
+            return "duplicate-original-context";
+        case CdfxScreenSelectorFailReason::DuplicateReplacementContext:
+            return "duplicate-replacement-context";
+        case CdfxScreenSelectorFailReason::MixedOriginalAndReplacement:
+            return "mixed-original-and-replacement";
+        case CdfxScreenSelectorFailReason::OriginalContextMisplaced:
+            return "original-context-misplaced";
+        case CdfxScreenSelectorFailReason::ReplacementContextMisplaced:
+            return "replacement-context-misplaced";
+        case CdfxScreenSelectorFailReason::UnexpectedSelectorBytes:
+            return "unexpected-selector-bytes";
+        case CdfxScreenSelectorFailReason::ReplacementAlreadyPresent:
+            return "replacement-already-present";
+        case CdfxScreenSelectorFailReason::PostWriteVerificationFailed:
+            return "post-write-verification-failed";
+        case CdfxScreenSelectorFailReason::UnexpectedMatchState:
+            return "unexpected-match-state";
+    }
+
+    return "invalid-fail-closed-reason";
+}
+
+static const char *cdfxScreenSelectorTerminalStageName(
+    CdfxScreenSelectorStage stage
+) {
+    if (cdfxScreenSelectorStageIsFailure(stage)) {
+        return "screen-selector-failed-closed";
+    }
+    if (stage == CdfxScreenSelectorStage::Applied) {
+        return "screen-selector-applied";
+    }
+    if (stage == CdfxScreenSelectorStage::Unrequested) {
+        return "screen-selector-unrequested";
+    }
+    return "screen-selector-nonterminal";
+}
+
+static const char *cdfxScreenSelectorContextIdentityName(
+    CdfxScreenSelectorContextIdentity identity
+) {
+    const auto *descriptor =
+        cdfxScreenSelectorDescriptorForIdentity(identity);
+    return descriptor != nullptr ?
+        descriptor->diagnosticBuildLabel :
+        "exact-context-not-selected";
+}
+
+static bool publishCdfxScreenSelectorStatus(
+    PRODUCT_NAME *service,
+    uint32_t packedStatus,
+    const char *publisherState,
+    uint32_t publisherPass
+) {
+    if (service == nullptr)
+        return false;
+
+    const CdfxScreenSelectorStage stage =
+        cdfxScreenSelectorStage(packedStatus);
+    const CdfxScreenSelectorFailReason reason =
+        cdfxScreenSelectorFailReason(packedStatus);
+    const CdfxScreenSelectorContextIdentity identity =
+        cdfxScreenSelectorContextIdentity(packedStatus);
+    const auto *selectedDescriptor =
+        cdfxScreenSelectorDescriptorForIdentity(identity);
+    bool published = true;
+    published = service->setProperty(
+        "CDFXScreenSelectorCandidateVersion",
+        cdfxScreenSelectorVersion
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorScope",
+        cdfxScreenSelectorScope
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorRequested",
+        cdfx_screen_selector_requested
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorEligible",
+        cdfx_screen_selector_eligible
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorTargetImageUUID",
+        selectedDescriptor != nullptr ?
+            selectedDescriptor->targetImageUUID :
+            "exact-context-not-selected"
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorTargetSubcache",
+        cdfxScreenSelectorTargetSubcache
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorTargetPage",
+        static_cast<unsigned long long>(
+            selectedDescriptor != nullptr ?
+                selectedDescriptor->validationPageOffset :
+                0ULL
+        ),
+        64
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorSupportedContextCount",
+        static_cast<unsigned long long>(
+            cdfxScreenSelectorDescriptorCount
+        ),
+        32
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorSelectedContext",
+        cdfxScreenSelectorContextIdentityName(identity)
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorSelectedContextPageOffset",
+        static_cast<unsigned long long>(
+            selectedDescriptor != nullptr ?
+                selectedDescriptor->contextPageOffset :
+                0ULL
+        ),
+        64
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorSelectedSelectorPageOffset",
+        static_cast<unsigned long long>(
+            selectedDescriptor != nullptr ?
+                selectedDescriptor->selectorPageOffset :
+                0ULL
+        ),
+        64
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorStage",
+        cdfxScreenSelectorStageName(stage)
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorTerminalStage",
+        cdfxScreenSelectorTerminalStageName(stage)
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorFailClosedReason",
+        cdfxScreenSelectorFailReasonName(reason)
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorOriginalMatchCount",
+        static_cast<unsigned long long>(
+            cdfxScreenSelectorOriginalMatchCount(packedStatus)
+        ),
+        32
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorReplacementMatchCount",
+        static_cast<unsigned long long>(
+            cdfxScreenSelectorReplacementMatchCount(packedStatus)
+        ),
+        32
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorApplied",
+        stage == CdfxScreenSelectorStage::Applied
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorPostWriteVerified",
+        stage == CdfxScreenSelectorStage::Applied
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorPublisherState",
+        publisherState
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorPublisherPass",
+        static_cast<unsigned long long>(publisherPass),
+        32
+    ) && published;
+    published = service->setProperty(
+        "CDFXScreenSelectorPublisherExpired",
+        false
+    ) && published;
+    return published;
+}
+
+static void scheduleCdfxScreenSelectorPublisher(
+    thread_call_t call,
+    uint32_t delaySeconds
+) {
+    uint64_t deadline {};
+    clock_interval_to_deadline(
+        delaySeconds,
+        static_cast<uint32_t>(NSEC_PER_SEC),
+        &deadline
+    );
+    thread_call_enter_delayed(call, deadline);
+}
+
+static void cdfxScreenSelectorPublisher(
+    thread_call_param_t,
+    thread_call_param_t
+) {
+    thread_call_t call = cdfxScreenSelectorPublisherCall;
+    if (call == nullptr)
+        return;
+
+    if (cdfxScreenSelectorPublisherPasses != UINT32_MAX)
+        cdfxScreenSelectorPublisherPasses++;
+
+    const uint32_t packedStatus = atomic_load_explicit(
+        &cdfxScreenSelectorStatus,
+        memory_order_acquire
+    );
+    const CdfxScreenSelectorStage stage =
+        cdfxScreenSelectorStage(packedStatus);
+    const bool terminal = cdfxScreenSelectorStageIsTerminal(stage);
+    const char *publisherState =
+        terminal ?
+            "terminal-state-published" :
+            (cdfxScreenSelectorPublisherPasses <
+                    cdfxScreenSelectorPublisherEarlyPasses ?
+                "early-observation" :
+                "long-lived-monitoring");
+
+    bool currentStatusPublished = false;
+    PRODUCT_NAME *service = ADDPR(selfInstance);
+    if (service != nullptr) {
+        const IOOptionBits serviceState = service->getState();
+        if ((serviceState & kIOServiceInactiveState) == 0 &&
+            publishCdfxScreenSelectorStatus(
+                service,
+                packedStatus,
+                publisherState,
+                cdfxScreenSelectorPublisherPasses
+            )) {
+            currentStatusPublished = true;
+        }
+    }
+
+    if (terminal && currentStatusPublished) {
+        cdfxScreenSelectorPublisherCall = nullptr;
+        thread_call_free(call);
+        return;
+    }
+
+    const uint32_t nextInterval =
+        cdfxScreenSelectorPublisherPasses <
+                cdfxScreenSelectorPublisherEarlyPasses ?
+            cdfxScreenSelectorPublisherEarlyIntervalSeconds :
+            cdfxScreenSelectorPublisherLongIntervalSeconds;
+    scheduleCdfxScreenSelectorPublisher(call, nextInterval);
+}
+
+static void startCdfxScreenSelectorPublisher() {
+    cdfxScreenSelectorPublisherCall = thread_call_allocate(
+        cdfxScreenSelectorPublisher,
+        nullptr
+    );
+    if (cdfxScreenSelectorPublisherCall != nullptr) {
+        scheduleCdfxScreenSelectorPublisher(
+            cdfxScreenSelectorPublisherCall,
+            cdfxScreenSelectorPublisherInitialDelaySeconds
+        );
+    }
+}
 
 #pragma mark - Kernel patching code
 
@@ -215,6 +1455,11 @@ static void patched_cs_validate_page(vnode_t vp, memory_object_t pager, memory_o
     if (vn_getpath(vp, path, &pathlen) == 0) {
         // dyld_shared_cache patching
         if (UserPatcher::matchSharedCachePath(path)) {
+            // Apple's validator has already run with its original arguments.
+            // This bounded callback work performs only exact page matching,
+            // the three-byte T2 normalization, and lock-free state updates.
+            applyCdfxScreenSelector(path, page_offset, data);
+
             // If we've already patched everything we can, exit early
             if (number_of_loops >= total_allowed_loops) {
                 return;
@@ -713,6 +1958,32 @@ static void detectBootArgs() {
     disable_sidecar_mac     = checkKernelArgument("-disable_sidecar_mac");
     disable_nightshift      = checkKernelArgument("-disable_nightshift");
     force_universal_control = checkKernelArgument("-force_uni_control");
+    cdfx_screen_selector_requested =
+        checkKernelArgument("-cdfxscreen");
+
+    if (!cdfx_screen_selector_requested) {
+        return;
+    }
+
+#if defined(__x86_64__)
+    if (getKernelVersion() != KernelVersion::Tahoe) {
+        cdfxAdvanceScreenSelectorStatus(
+            CdfxScreenSelectorStage::FailedClosed,
+            CdfxScreenSelectorFailReason::UnsupportedOperatingSystem
+        );
+        return;
+    }
+
+    cdfx_screen_selector_eligible = true;
+    cdfxAdvanceScreenSelectorStatus(
+        CdfxScreenSelectorStage::Eligible
+    );
+#else
+    cdfxAdvanceScreenSelectorStatus(
+        CdfxScreenSelectorStage::FailedClosed,
+        CdfxScreenSelectorFailReason::UnsupportedArchitecture
+    );
+#endif
 }
 
 #pragma mark - Patches on start/stop
@@ -732,6 +2003,7 @@ static void pluginStart() {
         if (!patcher.routeMultipleLong(KernelPatcher::KernelID, &csRoute, 1))
             SYSLOG(MODULE_SHORT, "failed to route cs validation pages");
     });
+    startCdfxScreenSelectorPublisher();
 }
 
 // Boot args.
