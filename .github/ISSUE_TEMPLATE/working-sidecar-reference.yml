@@ -1,0 +1,221 @@
+name: Working Sidecar reference capture
+description: Submit metadata for a visibly functional Sidecar control, not a broken-Sidecar support request.
+title: "[Working Sidecar reference] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is only for an already-working Sidecar reference. The primary requested control is a genuine Intel Mac without T2, with visible, stable Sidecar output and preferably local H.264 / payload 123 on macOS 26.5.2 (25F84). Clearly classified Intel-T2 and Apple-silicon controls may be useful secondary references, but they are not equivalent to the requested non-T2 Intel control.
+
+        Read the [detailed reference and privacy instructions](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/blob/main/Documentation/Sidecar/WORKING-NON-T2-REFERENCE-LOG-REQUEST.md) and review the [focused collector script](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/blob/main/Scripts/collect-sidecar-reference.sh) before collecting or offering evidence.
+
+        Do not attach a raw sysdiagnose, complete logarchive, unreviewed collector directory, serial number, hardware UUID, Apple ID or account data, personal device name, SSID, IP address, MAC address, or other network identifier.
+
+  - type: dropdown
+    id: reference_class
+    attributes:
+      label: Reference class
+      options:
+        - "Primary: Intel Mac without T2"
+        - "Secondary: Intel Mac with T2"
+        - "Secondary: Apple silicon"
+        - "Other / requires classification review"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Hardware architecture
+      options:
+        - Intel x86_64
+        - Apple silicon
+        - Other / requires classification review
+    validations:
+      required: true
+
+  - type: input
+    id: mac_model
+    attributes:
+      label: Exact Mac model identifier
+      placeholder: "Example: iMac18,3"
+    validations:
+      required: true
+
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU
+    validations:
+      required: true
+
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU
+    validations:
+      required: true
+
+  - type: dropdown
+    id: t2_status
+    attributes:
+      label: Apple T2 Security Chip
+      options:
+        - Absent
+        - Present
+        - Not applicable — Apple silicon
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS version
+      placeholder: "Example: 26.5.2"
+    validations:
+      required: true
+
+  - type: input
+    id: macos_build
+    attributes:
+      label: macOS build
+      placeholder: "Example: 25F84"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: oclp_use
+    attributes:
+      label: Is OpenCore Legacy Patcher used?
+      options:
+        - "No"
+        - "Yes"
+    validations:
+      required: true
+
+  - type: input
+    id: oclp_version
+    attributes:
+      label: Exact OCLP version, if applicable
+      description: Enter "not applicable" when OCLP is not used.
+    validations:
+      required: true
+
+  - type: input
+    id: root_patch_status
+    attributes:
+      label: Root-patch status, if applicable
+      description: Enter "not applicable" when OCLP is not used. Otherwise state the root-patch status and whether this Mac would be unsupported by the installed macOS build without OCLP.
+    validations:
+      required: true
+
+  - type: input
+    id: ipad_model
+    attributes:
+      label: Exact iPad model
+    validations:
+      required: true
+
+  - type: input
+    id: ipados_version
+    attributes:
+      label: iPadOS version
+    validations:
+      required: true
+
+  - type: input
+    id: ipados_build
+    attributes:
+      label: iPadOS build
+    validations:
+      required: true
+
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      description: Submit separate issues and captures for wireless and USB.
+      options:
+        - AWDL / wireless
+        - USB
+    validations:
+      required: true
+
+  - type: dropdown
+    id: display_mode
+    attributes:
+      label: Display mode
+      options:
+        - Mirrored
+        - Extended
+    validations:
+      required: true
+
+  - type: input
+    id: visible_duration
+    attributes:
+      label: Visible successful duration
+      description: A primary reference should remain visibly stable for at least 30 seconds.
+    validations:
+      required: true
+
+  - type: textarea
+    id: interaction_results
+    attributes:
+      label: Pointer, touch, and Apple Pencil results
+      description: State each result separately and mark anything not tested.
+    validations:
+      required: true
+
+  - type: textarea
+    id: stability_teardown
+    attributes:
+      label: Stability, retries, disconnect, and teardown
+      description: Describe image stability, any retry or disconnect, and whether teardown was normal.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: sanitized_logs
+    attributes:
+      label: Are manually reviewed, sanitized focused logs available?
+      options:
+        - "No"
+        - "Potentially, after manual review"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: private_availability
+    attributes:
+      label: Can manually reviewed, sanitized logs potentially be provided privately after prior agreement?
+      description: A private transfer channel is not guaranteed.
+      options:
+        - "No"
+        - "Potentially, after prior agreement"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: eligibility_confirmations
+    attributes:
+      label: Eligibility and safety confirmations
+      options:
+        - label: I reported the hardware architecture and T2 status accurately.
+          required: true
+        - label: I understand that only a working non-T2 Intel control is considered the primary requested reference.
+          required: true
+        - label: Sidecar produces visible functional output on this system.
+          required: true
+        - label: FeatureUnlock-Tahoe was not loaded.
+          required: true
+        - label: "`-cdfxsidecar` was not present."
+          required: true
+        - label: No experimental Sidecar or encoder-policy modification was active.
+          required: true
+        - label: I supplied the exact macOS and iPadOS builds.
+          required: true
+        - label: Any files I may offer were manually reviewed for private data.
+          required: true
+        - label: I am not publicly attaching a raw sysdiagnose, complete logarchive, unreviewed collector directory, serial number, account identifier, or network identifier.
+          required: true

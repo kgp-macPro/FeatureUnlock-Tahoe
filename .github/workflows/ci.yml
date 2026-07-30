@@ -1,0 +1,165 @@
+name: FeatureUnlock-Tahoe CI
+
+on:
+  push:
+    branches:
+      - main
+      - reference/screen-t2-exact-1.2.0
+      - research/sidecar-macpro71-local-h264-25F84
+    tags:
+      - screen-t2-generic-1.3.1
+      - screen-t2-exact-1.2.0
+      - sidecar-research-2.2.0-25F84
+  pull_request:
+    branches:
+      - main
+      - reference/screen-t2-exact-1.2.0
+      - research/sidecar-macpro71-local-h264-25F84
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validation:
+    name: Validation and Tests
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    outputs:
+      edition: ${{ steps.validate.outputs.edition }}
+      version: ${{ steps.validate.outputs.version }}
+      public_test_count: ${{ steps.validate.outputs.public_test_count }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Check Python syntax
+        run: |
+          PYTHONPYCACHEPREFIX="$RUNNER_TEMP/python-cache" \
+            python3 -m py_compile Scripts/ci/validate.py
+
+      - name: Run required validation and public tests
+        id: validate
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_REF_NAME: ${{ github.ref_name }}
+          CI_BASE_REF: ${{ github.base_ref }}
+        run: |
+          python3 Scripts/ci/validate.py \
+            --event "$CI_EVENT_NAME" \
+            --ref "$CI_REF_NAME" \
+            --base-ref "$CI_BASE_REF" \
+            --github-output "$GITHUB_OUTPUT"
+
+  build-probe:
+    name: Unsigned x86_64 Build Probe
+    needs: validation
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Record artifact identity
+        id: identity
+        run: |
+          short_sha="$(git rev-parse --short=12 HEAD)"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare dependencies and probe unsigned x86_64 build
+        id: build_probe
+        continue-on-error: true
+        env:
+          LILU_COMMIT: e4748cc081bf060302c7d3c44a643ce1d11b7e1d
+          MACKERNELSDK_COMMIT: 05094e5e88cec7caedbfb35e8449ed0db94bf95b
+          EXPECTED_VERSION: ${{ needs.validation.outputs.version }}
+          SHORT_SHA: ${{ steps.identity.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+
+          dependency_root="$RUNNER_TEMP/FeatureUnlock-Dependencies"
+          build_source="$RUNNER_TEMP/FeatureUnlock-Source"
+          release_root="$RUNNER_TEMP/FeatureUnlock-Release"
+          derived_data="$RUNNER_TEMP/FeatureUnlock-DerivedData"
+          artifact_zip="$RUNNER_TEMP/FeatureUnlock-${EXPECTED_VERSION}-${SHORT_SHA}-unsigned-ci-build.zip"
+
+          git clone --filter=blob:none --no-checkout \
+            https://github.com/acidanthera/Lilu.git \
+            "$dependency_root/Lilu"
+          git -C "$dependency_root/Lilu" fetch --depth=1 origin "$LILU_COMMIT"
+          git -C "$dependency_root/Lilu" checkout --detach "$LILU_COMMIT"
+
+          git clone --filter=blob:none --no-checkout \
+            https://github.com/acidanthera/MacKernelSDK.git \
+            "$dependency_root/MacKernelSDK"
+          git -C "$dependency_root/MacKernelSDK" \
+            fetch --depth=1 origin "$MACKERNELSDK_COMMIT"
+          git -C "$dependency_root/MacKernelSDK" \
+            checkout --detach "$MACKERNELSDK_COMMIT"
+
+          /usr/bin/ditto "$GITHUB_WORKSPACE" "$build_source"
+          /usr/bin/ditto \
+            "$dependency_root/MacKernelSDK" \
+            "$build_source/MacKernelSDK"
+          /bin/mkdir -p "$build_source/Lilu.kext/Contents"
+          /usr/bin/ditto \
+            "$dependency_root/Lilu/Lilu" \
+            "$build_source/Lilu.kext/Contents/Resources"
+
+          cd "$build_source"
+          /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild \
+            -quiet \
+            -project FeatureUnlock.xcodeproj \
+            -scheme FeatureUnlock \
+            -configuration Release \
+            -destination 'platform=macOS,arch=x86_64' \
+            -derivedDataPath "$derived_data" \
+            CONFIGURATION_BUILD_DIR="$release_root" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            clean build
+
+          kext="$release_root/FeatureUnlock.kext"
+          executable="$kext/Contents/MacOS/FeatureUnlock"
+          plist="$kext/Contents/Info.plist"
+          test -d "$kext"
+          test -f "$executable"
+          file "$executable" | grep -Eq 'x86_64'
+          plutil -lint "$plist"
+
+          bundle_version="$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleVersion' "$plist")"
+          short_version="$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleShortVersionString' "$plist")"
+          test "$bundle_version" = "$EXPECTED_VERSION"
+          test "$short_version" = "$EXPECTED_VERSION"
+
+          test -z "$(git -C "$GITHUB_WORKSPACE" status --porcelain)"
+          /usr/bin/ditto -c -k --keepParent "$kext" "$artifact_zip"
+          echo "artifact_path=$artifact_zip" >> "$GITHUB_OUTPUT"
+
+      - name: Report build-probe outcome
+        if: always()
+        env:
+          PROBE_OUTCOME: ${{ steps.build_probe.outcome }}
+        run: |
+          if [[ "$PROBE_OUTCOME" == "success" ]]; then
+            echo "::notice::Unsigned x86_64 CI build probe succeeded."
+          elif [[ "$PROBE_OUTCOME" == "skipped" ]]; then
+            echo "::warning::Unsigned x86_64 CI build probe was skipped."
+          else
+            echo "::warning::Unsigned x86_64 CI build probe did not succeed. Required validation remains authoritative; inspect the dependency/build log."
+          fi
+
+      - name: Upload unsigned CI-only build
+        if: steps.build_probe.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: FeatureUnlock-${{ needs.validation.outputs.version }}-${{ steps.identity.outputs.short_sha }}-unsigned-ci-build
+          path: ${{ steps.build_probe.outputs.artifact_path }}
+          if-no-files-found: error
+          retention-days: 14
