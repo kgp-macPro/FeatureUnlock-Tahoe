@@ -1,5 +1,7 @@
 # FeatureUnlock-Tahoe
 
+![Visible outgoing Screen Mirroring from the X299 Hackintosh to a MacBook Pro M1 receiver](Documentation/Images/FeatureUnlock-Tahoe-Screen-Mirroring-X299-to-MacBook-Pro-M1.jpg)
+
 [![CI](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/actions/workflows/ci.yml)
 
 > This is an independent FeatureUnlock-derived project and is not an official
