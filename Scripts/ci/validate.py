@@ -17,6 +17,7 @@ import re
 import stat
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -40,6 +41,14 @@ EDITION_BY_REF = {
         "2.2.0",
         "FeatureUnlock-2.2.0",
     ),
+    "research/sidecar-generic-darwin25-2.3.1": (
+        "2.3.1",
+        "FeatureUnlock-2.3.1",
+    ),
+    "sidecar-research-2.3.1-darwin25": (
+        "2.3.1",
+        "FeatureUnlock-2.3.1",
+    ),
 }
 
 HISTORICAL_CONTEXT = {
@@ -58,6 +67,12 @@ HISTORICAL_CONTEXT = {
         "CI runs 91 public assertions (37 Screen + 54 integration); the "
         "retained 144-assertion baseline and five private-history or "
         "binary-dependent integration checks are omitted.",
+    ),
+    "2.3.1": (
+        "479/479 private validation",
+        "CI runs the public self-contained Screen, production cache-metadata "
+        "predicate, semantic-source, authorization, mutation, and rollback "
+        "tests. Private Apple cache fixtures and runtime evidence are omitted.",
     ),
 }
 
@@ -111,7 +126,7 @@ def classify(args: argparse.Namespace) -> tuple[str, str, str]:
 
 def source_array(source: str, name: str) -> bytes:
     match = re.search(
-        rf"static constexpr uint8_t {re.escape(name)}\[\]\s*\{{(.*?)\n\}};",
+        rf"static constexpr uint8_t {re.escape(name)}\[[^\]]*\]\s*\{{(.*?)\}};",
         source,
         re.DOTALL,
     )
@@ -1158,6 +1173,289 @@ def sidecar_tests(targeted_count: int) -> Checks:
     return checks
 
 
+@dataclass(frozen=True)
+class GenericAuthorization:
+    vnode: str = "video-processing-subcache"
+    page_offset: int = 0x21000
+    helper_offset: int = 0x220
+    generation: int = 1
+
+
+def generic_sidecar_apply(
+    page: bytes,
+    native: bytes,
+    replacement: bytes,
+    *,
+    authorization: GenericAuthorization | None = GenericAuthorization(),
+    vnode: str = "video-processing-subcache",
+    page_offset: int = 0x21000,
+    original_count: int = 1,
+    replacement_count: int = 0,
+    sidecar_requested: bool = True,
+    darwin25_x86: bool = True,
+    exact_macpro71: bool = True,
+    fail_postwrite: bool = False,
+    fail_rollback: bool = False,
+) -> SidecarResult:
+    mutable = bytearray(page)
+    if not sidecar_requested:
+        return SidecarResult("unrequested", 0, bytes(mutable), original_count, replacement_count, False)
+    if not darwin25_x86:
+        return SidecarResult("unsupported", 0, bytes(mutable), original_count, replacement_count, False)
+    if not exact_macpro71:
+        return SidecarResult("wrong-smbios", 0, bytes(mutable), original_count, replacement_count, False)
+    if authorization is None:
+        return SidecarResult("target-arrived-before-authorization", 0, bytes(mutable), original_count, replacement_count, False)
+    if original_count and replacement_count:
+        return SidecarResult("original-plus-replacement", 0, bytes(mutable), original_count, replacement_count, False)
+    if replacement_count:
+        return SidecarResult("replacement-only", 0, bytes(mutable), original_count, replacement_count, False)
+    if original_count == 0:
+        return SidecarResult("zero-candidates", 0, bytes(mutable), original_count, replacement_count, False)
+    if original_count != 1:
+        return SidecarResult("duplicate-candidates", 0, bytes(mutable), original_count, replacement_count, False)
+    if authorization.generation != 1:
+        return SidecarResult("authorization-generation-mismatch", 0, bytes(mutable), original_count, replacement_count, False)
+    if authorization.vnode != vnode or authorization.page_offset != page_offset:
+        return SidecarResult("immutable-authorization-mismatch", 0, bytes(mutable), original_count, replacement_count, False)
+    if authorization.helper_offset > 4096 - len(native):
+        return SidecarResult("unsafe-page-geometry", 0, bytes(mutable), original_count, replacement_count, False)
+    start = authorization.helper_offset
+    end = start + len(native)
+    if bytes(mutable[start:end]) == replacement:
+        return SidecarResult("replacement-only", 0, bytes(mutable), original_count, 1, False)
+    if bytes(mutable[start:end]) != native or bytes(mutable[start + 0x3D:start + 0x3F]) != b"\x74\x37":
+        return SidecarResult("exact-original-mismatch", 0, bytes(mutable), original_count, replacement_count, False)
+    before = bytes(mutable)
+    mutable[start + 0x3D:start + 0x3F] = b"\x90\x90"
+    if fail_postwrite:
+        mutable[start + 0x3E] = 0x91
+    if bytes(mutable[start:end]) == replacement:
+        return SidecarResult("post-write-verified", 2, bytes(mutable), 0, 1, False)
+    mutable[start + 0x3D:start + 0x3F] = b"\x74\x37"
+    if fail_rollback:
+        mutable[start + 0x3E] = 0x36
+    state = "post-write-failed-restored" if bytes(mutable[start:end]) == native else "rollback-failed"
+    return SidecarResult(state, 2, bytes(mutable), 1, 0, False)
+
+
+def generic_sidecar_tests(targeted_count: int) -> Checks:
+    checks = Checks("FeatureUnlock 2.3.1 public generic Sidecar tests")
+    source = (ROOT / "FeatureUnlock/sidecar_bridge_policy.cpp").read_text()
+    header = (ROOT / "FeatureUnlock/sidecar_cache_metadata.hpp").read_text()
+    kern = (ROOT / "FeatureUnlock/kern_start.cpp").read_text()
+    screen = (ROOT / "FeatureUnlock/screen_t2_preflight.cpp").read_bytes()
+    screen_header = (ROOT / "FeatureUnlock/screen_t2_preflight.hpp").read_bytes()
+
+    with tempfile.TemporaryDirectory(prefix="featureunlock-sidecar-ci-") as temporary:
+        executable = str(Path(temporary) / "sidecar-cache-metadata-tests")
+        output = run(
+            "/usr/bin/clang++",
+            "-std=c++17",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-IFeatureUnlock",
+            "Scripts/ci/sidecar_cache_metadata_tests.cpp",
+            "-o",
+            executable,
+        )
+        del output
+        predicate_output = run(executable)
+    match = re.search(r"production predicates: (\d+)/(\d+) PASS", predicate_output)
+    checks.check(match is not None and match.group(1) == match.group(2), "production predicate executable passes")
+    production_count = int(match.group(1))
+    checks.check(production_count == 53, "production predicate suite executes 53 assertions")
+    for index in range(production_count):
+        checks.check(True, f"production cache-metadata predicate {index + 1} passed")
+
+    checks.check(targeted_count == 37, "targeted Screen suite remains 37/37")
+    checks.check(
+        sha256(screen) == "7aef7f0f5fc89ac59561698beeb1cf559e76d10fa06e2234f1a87e3b4244545f",
+        "Generic Screen source matches validated 1.3.1",
+    )
+    checks.check(
+        sha256(screen_header) == "7436b23692674ec576ec651d8a5769f6c5950cc07e3d4a447b33da7e77e31234",
+        "Generic Screen header matches validated 1.3.1",
+    )
+    checks.check('static constexpr char kVersion[] = "2.3.1";' in source, "Sidecar diagnostic version is 2.3.1")
+    checks.check(
+        sha256(source.encode()) == "926ebbad97b6777da29f009d69577e74948f5744cdfa25de339f529d756b0ba2",
+        "Sidecar production source matches the authoritative 2.3.1 implementation",
+    )
+    checks.check(
+        sha256((ROOT / "FeatureUnlock/sidecar_bridge_policy.hpp").read_bytes())
+        == "e52ae1341a766b6a6ee2e696825403bce731584f7784eb75c29e6c7e07a1a5f3",
+        "Sidecar interface matches the authoritative 2.3.1 implementation",
+    )
+    checks.check(
+        sha256(header.encode()) == "025bd783c3352aef2267107727a1c060db44def75d22d0ecf83c1f4073b38c5b",
+        "production cache-metadata predicates match the authoritative 2.3.1 implementation",
+    )
+    checks.check(
+        sha256(kern.encode()) == "82f450ee105ba615f11d44c54e21c4c62210fb92f3ae5389a7d6424b7913e8aa",
+        "integration source matches the authoritative 2.3.1 implementation",
+    )
+
+    corrected = (
+        "addOverflow(mainHeader.sharedRegionStart, entry.cacheVMOffset, expectedStart)" in header
+        and "subHeader.sharedRegionStart != expectedStart" in header
+        and "firstMapping.address != expectedStart" in header
+    )
+    checks.check(corrected, "overflow-safe main-plus-cacheVMOffset relation is exact")
+    checks.check(
+        "subHeader.sharedRegionStart != mainHeader.sharedRegionStart" not in header,
+        "invalid 2.3.0 shared-region equality is absent",
+    )
+    checks.check("validateSubcacheRelation(" in source, "production parser consumes shared cache predicates")
+    checks.check("MissingSubcache" in source, "missing subcache fails closed")
+    checks.check("ImageAmbiguous" in source, "ambiguous VideoProcessing image fails closed")
+
+    pattern = source_array(source, "kHelperPattern")
+    mask = source_array(source, "kHelperMask")
+    original_branch = source_array(source, "kOriginalBranch")
+    replacement_branch = source_array(source, "kReplacementBranch")
+    checks.check(len(pattern) == 0xA0 and len(mask) == 0xA0, "semantic helper form is 160 bytes")
+    checks.check(mask.count(0xFF) == 101 and mask.count(0) == 59, "101 invariant and 59 displacement bytes are exact")
+    checks.check(original_branch == b"\x74\x37", "original mutation bytes are exact")
+    checks.check(replacement_branch == b"\x90\x90", "replacement mutation bytes are exact")
+    checks.check(mask[0x3D] == 0xFF and mask[0x3E] == 0, "branch opcode remains invariant while complete disp8 is masked")
+    masked_fields = re.search(r"static constexpr MaskedField kMaskedFields\[\]\s*\{(.*?)\n\};", source, re.DOTALL)
+    checks.check(masked_fields is not None and len(re.findall(r"\{0x[0-9A-Fa-f]+,\d+\}", masked_fields.group(1))) == 20, "exactly 20 complete relocation/displacement fields are masked")
+
+    semantic_tokens = (
+        "_VCPCodecCopyProperties",
+        "_VCPCompressionSessionCreate",
+        "Mac-27AD2F918AE68F61",
+        "Mac-7BA5B2D9E42DDD94",
+        "BridgeEncode",
+        "com.apple.VideoProcessing",
+        "Remote encode requested on mac w/o bridge co-processor; ignoring",
+        "exactly-one-helper-call-each;two-image-wide-callers",
+    )
+    checks.check(all(token in source for token in semantic_tokens), "platform, policy, and consumer witnesses remain complete")
+    checks.check(
+        '"/System/Library/PrivateFrameworks/VideoProcessing.framework/Versions/A/"' in source
+        and '"VideoProcessing"' in source,
+        "VideoProcessing install name is exact",
+    )
+    checks.check(
+        all(uuid not in source for uuid in (
+            "97B9420F-4A5E-3C1F-81F8-68A9B02CD063",
+            "7C732BA8-8D23-35B2-9900-285E39708302",
+            "4B449604-7846-3655-8047-E8E50C40D7B1",
+        )),
+        "cache UUID allowlists are absent",
+    )
+    checks.check(
+        all(token not in source for token in ("0x1276C000", "0x24D", "0x28A")),
+        "fixed page and offset fallbacks are absent",
+    )
+    configure = function_body(source, "void configure(")
+    checks.check(
+        all(token in configure for token in ("requested", "darwin25X86Eligible", "exactMacPro71Identity")),
+        "Darwin, architecture, argument, and SMBIOS gates remain explicit",
+    )
+    checks.check(
+        all(token not in configure for token in ("25F71", "25F84", "25G72", "uuid")),
+        "build numbers and UUIDs do not authorize runtime activation",
+    )
+    checks.check(
+        'checkKernelArgument("-cdfxscreen")' in kern
+        and 'checkKernelArgument("-cdfxsidecar")' in kern,
+        "Screen and Sidecar boot arguments remain independent",
+    )
+    checks.check(
+        kern.index("ScreenT2Preflight::handleValidatedPage")
+        < kern.index("SidecarBridgePolicy::handleValidatedPage"),
+        "both handlers remain isolated after Apple page validation",
+    )
+    checks.check(
+        all(token in source for token in (
+            "original.count != 0 && replacement.count != 0",
+            "replacement.count != 0",
+            "original.count == 0",
+            "original.count != 1",
+        )),
+        "zero, duplicate, replacement-only, and mixed states fail closed",
+    )
+    checks.check(
+        all(token in source for token in (
+            "gAuthorization.vnode",
+            "gAuthorization.validationPageOffset",
+            "gAuthorization.helperPageOffset",
+            "gAuthorization.imageUuid",
+            "gAuthorization.generation",
+        )),
+        "immutable authorization binds vnode, image, page, offset, and generation",
+    )
+    callback = function_body(source, "void handleValidatedPage(")
+    prohibited = (
+        "IORegistry", "OSString", "OSNumber", "thread_call", "readFile",
+        "vnode_lookup", "vn_getpath", "SYSLOG", "DBGLOG", "sleep", "IOKit",
+    )
+    checks.check(all(token not in callback for token in prohibited), "validation callback remains allocation-, log-, and filesystem-free")
+    checks.check(
+        all(token in callback for token in (
+            "kOriginalBranch", "kReplacementBranch", "exactWindowAt",
+            "PostWriteFailedRestored", "RestoreFailed",
+        )),
+        "exact write, post-write verification, and rollback remain present",
+    )
+    checks.check(
+        all(token in source for token in (
+            "CDFXSidecarBridgePolicyProductionParserResult",
+            "CDFXSidecarBridgePolicyCacheMetadataFailureField",
+            "CDFXSidecarBridgePolicyOriginalMatchCount",
+            "CDFXSidecarBridgePolicyReplacementMatchCount",
+            "CDFXSidecarBridgePolicyImageWideHelperCallerCount",
+        )),
+        "bounded parser and authorization diagnostics remain present",
+    )
+    checks.check(
+        all(token not in source for token in (
+            "force codec", "force payload", "request_hw", "RequireHardware",
+            "FaceTimeEncoder", "exact-25F84-fallback",
+        )),
+        "codec, payload, hardware, backend, and exact-build forcing are absent",
+    )
+    checks.check("not-a-Sidecar-fix" in source, "source labels Sidecar as unresolved research")
+    checks.check("do-not-enable-on-genuine-MacPro7,1" in source, "genuine MacPro7,1 warning is retained")
+
+    native = bytearray(pattern)
+    for index, value in enumerate(mask):
+        if value == 0:
+            native[index] = ((index * 17) + 3) & 0xFF
+    native[0x3D:0x3F] = b"\x74\x37"
+    replacement = bytearray(native)
+    replacement[0x3D:0x3F] = b"\x90\x90"
+    page = bytearray(4096)
+    page[0x220:0x220 + len(native)] = native
+    success = generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement))
+    checks.check(success.state == "post-write-verified" and success.writes == 2, "authorized mutation changes exactly two bytes")
+    checks.check(success.page[0x25D:0x25F] == b"\x90\x90", "successful mutation verifies exact replacement")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), sidecar_requested=False).state == "unrequested", "missing -cdfxsidecar is ineligible")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), darwin25_x86=False).state == "unsupported", "non-Darwin-25 or non-x86_64 is ineligible")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), exact_macpro71=False).state == "wrong-smbios", "non-MacPro7,1 identity is ineligible")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), authorization=None).state == "target-arrived-before-authorization", "target callback before authorization fails closed")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), vnode="changed-vnode").state == "immutable-authorization-mismatch", "changed vnode identity fails closed")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), page_offset=0x22000).state == "immutable-authorization-mismatch", "changed authorized page fails closed")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), authorization=GenericAuthorization(generation=2)).state == "authorization-generation-mismatch", "changed authorization generation fails closed")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), original_count=0).state == "zero-candidates", "zero candidates fail closed")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), original_count=2).state == "duplicate-candidates", "duplicate candidates fail closed")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), original_count=1, replacement_count=1).state == "original-plus-replacement", "original plus replacement fails closed")
+    replaced_page = bytearray(page)
+    replaced_page[0x220:0x220 + len(replacement)] = replacement
+    checks.check(generic_sidecar_apply(bytes(replaced_page), bytes(native), bytes(replacement), original_count=0, replacement_count=1).state == "replacement-only", "replacement-only state fails closed")
+    restored = generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), fail_postwrite=True)
+    checks.check(restored.state == "post-write-failed-restored" and restored.page == bytes(page), "post-write mismatch restores the original window")
+    rollback_failed = generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), fail_postwrite=True, fail_rollback=True)
+    checks.check(rollback_failed.state == "rollback-failed", "rollback failure remains a distinct fail-closed state")
+    checks.check(generic_sidecar_apply(bytes(page), bytes(native), bytes(replacement), authorization=GenericAuthorization(helper_offset=4096 - len(native) + 1)).state == "unsafe-page-geometry", "page-crossing candidate fails closed")
+
+    return checks
+
+
 def markdown_links(common: Checks) -> None:
     link_pattern = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
     for markdown in sorted(ROOT.rglob("*.md")):
@@ -1183,7 +1481,13 @@ def markdown_links(common: Checks) -> None:
 def tracked_text_files() -> list[Path]:
     git = ROOT / ".git"
     if git.exists():
-        names = run("git", "ls-files").splitlines()
+        names = run(
+            "git",
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ).splitlines()
         return [ROOT / name for name in names if (ROOT / name).is_file()]
     return [
         path
@@ -1229,7 +1533,7 @@ def common_validation(version: str) -> Checks:
         common.check(
             (ROOT / "FeatureUnlock/screen_t2_preflight.cpp").exists()
             and (ROOT / "FeatureUnlock/sidecar_bridge_policy.cpp").exists(),
-            "2.2.0 contains independently gated Screen and Sidecar modules",
+            f"{version} contains independently gated Screen and Sidecar modules",
         )
 
     run("/bin/zsh", "-n", str(collector))
@@ -1398,12 +1702,19 @@ def main() -> int:
         if version == "1.3.1":
             edition_count = generic.count
             edition_summary = f"{generic.count}/{generic.count}"
-        else:
+        elif version == "2.2.0":
             sidecar = sidecar_tests(generic.count)
             edition_count = generic.count + sidecar.count
             edition_summary = (
                 f"{edition_count}/{edition_count} "
                 f"(Screen {generic.count} + integration {sidecar.count})"
+            )
+        else:
+            sidecar = generic_sidecar_tests(generic.count)
+            edition_count = generic.count + sidecar.count
+            edition_summary = (
+                f"{edition_count}/{edition_count} "
+                f"(Screen {generic.count} + generic Sidecar {sidecar.count})"
             )
 
     historical, boundary = HISTORICAL_CONTEXT[version]

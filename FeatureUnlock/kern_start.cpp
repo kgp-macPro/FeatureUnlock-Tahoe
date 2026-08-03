@@ -18,6 +18,7 @@
 #include "kern_usr_patch.hpp"
 #include "kern_model_info.hpp"
 #include "screen_t2_preflight.hpp"
+#include "sidecar_bridge_policy.hpp"
 
 #define MODULE_SHORT "fu_fix"
 
@@ -29,6 +30,7 @@ bool allow_sidecar_ipad;
 bool disable_sidecar_mac;
 bool disable_nightshift;
 bool force_universal_control;
+bool sidecar_bridge_policy_requested;
 
 // OS Feature Set
 bool os_supports_nightshift_old;
@@ -78,6 +80,7 @@ bool model_is_Macmini_2018;         // Macmini8,x
 bool model_is_MacPro_pre_2013;      // MacPro3,1 - MacPro5,x
 bool model_is_MacPro_2010_2012;     // MacPro5,x
 bool model_is_MacPro_2013;          // MacPro6,x
+bool model_is_exact_MacPro71;       // exact private research gate
 
 bool has_applied_nightshift_patch;
 bool has_applied_airplay_to_mac_vmm_patch;
@@ -217,6 +220,11 @@ static void patched_cs_validate_page(vnode_t vp, memory_object_t pager, memory_o
     // pre-authorized page work here. All cache/image/file parsing has already
     // happened in its deferred read-only preflight.
     ScreenT2Preflight::handleValidatedPage(vp, page_offset, data);
+
+    // The generic Sidecar policy module has the same callback isolation:
+    // all filesystem, split-cache, Mach-O, function, and semantic work has
+    // already produced one immutable authorization.
+    SidecarBridgePolicy::handleValidatedPage(vp, page_offset, data);
 
     // If patch was successful, exit early
     bool patch_result = false;
@@ -386,6 +394,8 @@ static void detectMachineProperties() {
     // Function will return once a match is found
     auto deviceInfo = BaseDeviceInfo::get();
     SYSLOG(MODULE_SHORT, "Host model detected: %s", deviceInfo.modelIdentifier);
+    model_is_exact_MacPro71 =
+        strcmp(deviceInfo.modelIdentifier, "MacPro7,1") == 0;
 
     // Sometimes the model can have garbage on the end, so partial matches are used
     // ex. MacBookPro13,1DvcPtsupre
@@ -725,10 +735,14 @@ static void detectBootArgs() {
     force_universal_control = checkKernelArgument("-force_uni_control");
     const bool screenSelectorRequested =
         checkKernelArgument("-cdfxscreen");
+    sidecar_bridge_policy_requested =
+        checkKernelArgument("-cdfxsidecar");
 #if defined(__x86_64__)
+    const bool darwin25Eligible =
+        getKernelVersion() == KernelVersion::Tahoe;
     ScreenT2Preflight::configure(
         screenSelectorRequested,
-        getKernelVersion() == KernelVersion::Tahoe
+        darwin25Eligible
     );
 #else
     ScreenT2Preflight::configure(screenSelectorRequested, false);
@@ -742,6 +756,19 @@ static void pluginStart() {
     start_time = mach_absolute_time();
     detectBootArgs();
     detectMachineProperties();
+#if defined(__x86_64__)
+    SidecarBridgePolicy::configure(
+        sidecar_bridge_policy_requested,
+        getKernelVersion() == KernelVersion::Tahoe,
+        model_is_exact_MacPro71
+    );
+#else
+    SidecarBridgePolicy::configure(
+        sidecar_bridge_policy_requested,
+        false,
+        false
+    );
+#endif
     detectSupportedPatchSets();
     detectNumberOfPatches();
     lilu.onPatcherLoadForce([](void *user, KernelPatcher &patcher) {
@@ -752,6 +779,7 @@ static void pluginStart() {
         const bool routed =
             patcher.routeMultipleLong(KernelPatcher::KernelID, &csRoute, 1);
         ScreenT2Preflight::observerInstalled(routed);
+        SidecarBridgePolicy::observerInstalled(routed);
         if (!routed) {
             SYSLOG(MODULE_SHORT, "failed to route cs validation pages");
         } else {
@@ -759,9 +787,11 @@ static void pluginStart() {
             // authorization. A target observed while pending permanently
             // fails closed for this boot.
             ScreenT2Preflight::startPreflight();
+            SidecarBridgePolicy::startPreflight();
         }
     });
     ScreenT2Preflight::startDiagnostics();
+    SidecarBridgePolicy::startDiagnostics();
 }
 
 // Boot args.
