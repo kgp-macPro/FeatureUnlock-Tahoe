@@ -322,6 +322,52 @@ The two investigations are historically separate. They are discussed
 together only because they expose related Apple display-transmission,
 bridgeOS/T2-routing, encoder-policy, and receiver-feedback boundaries.
 
+### Where the Sidecar research patch intervenes
+
+The Sidecar research mutation does not patch `SidecarDisplayAgent`, RTP
+transport, codec negotiation, or the iPad receiver. It operates earlier in a
+shared platform-policy helper inside Apple's `VideoProcessing` framework,
+used by both:
+
+- `_VCPCodecCopyProperties`
+- `_VCPCompressionSessionCreate`
+
+For the MacPro7,1 identity, Apple's native helper takes an immediate-true
+branch and returns the remote / T2-dependent `BridgeEncode` policy as enabled:
+
+```text
+MacPro7,1 identity match
+  -> immediate-true branch
+  -> remote / T2-dependent BridgeEncode policy enabled
+  -> callers enter the expected bridge-co-processor path
+```
+
+FeatureUnlock 2.2.0 and 2.3.1 neutralize only that immediate-true branch:
+
+```text
+74 37
+  ->
+90 90
+```
+
+Execution then falls through to Apple's existing native policy logic:
+
+```text
+MacPro7,1 identity match
+  -> immediate-true branch neutralized
+  -> com.apple.VideoProcessing / BridgeEncode preference check
+  -> Apple's native type-3 remote-device probe
+  -> no usable bridge co-processor
+  -> native local / false policy result
+```
+
+The mutation does not force H.264, payload type, codec type, usage,
+`request_hw`, encoder backend, or media format.
+
+FeatureUnlock 2.2.0 locates this policy branch only in the exact documented
+25F84 layout. FeatureUnlock 2.3.1 locates and authorizes the same two-byte
+mutation through a generic, semantic, fail-closed Darwin-25 preflight.
+
 FeatureUnlock 2.2.0 adds an optional exact 25F84 VideoProcessing policy
 experiment for a MacPro7,1-identity Hackintosh without the expected
 T2/bridgeOS device. The mutation affects a shared VideoProcessing policy
@@ -493,3 +539,4 @@ preserved unchanged. See
 ChatGPT and Codex assisted under continuous human direction, testing, review,
 and final editorial control. Their inclusion does not imply endorsement of
 this independent project by OpenAI.
+
