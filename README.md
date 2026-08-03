@@ -12,9 +12,9 @@ Hackintosh systems where outgoing Screen Mirroring to Apple receivers selects
 Apple's UDP/T2-dependent Screen route and produces black receiver output.
 For normal Screen Mirroring use, systems that do not reproduce the documented
 outgoing Apple-receiver black-screen failure should not download, install,
-load, or use FeatureUnlock 1.3.1 or 1.2.0. FeatureUnlock 2.2.0 is a separate
-experts-only exception intended solely for its exact documented Sidecar
-research scope.
+load, or use FeatureUnlock 1.3.1 or 1.2.0. FeatureUnlock 2.2.0 and 2.3.1 are
+separate experts-only exceptions intended solely for their documented
+Sidecar research scopes.
 
 ## Why this project exists
 
@@ -36,8 +36,9 @@ route-selection boundary and restored Apple's existing native classic Screen
 path. FeatureUnlock-Tahoe does not replace Apple's Screen Mirroring stack.
 Systems without the documented Screen failure should not install or load
 FeatureUnlock 1.3.1 or 1.2.0 and should not add `-cdfxscreen`. FeatureUnlock
-2.2.0 is a separate experts-only research exception, not a general upstream
-replacement or a Sidecar fix.
+2.2.0 and 2.3.1 are separate experts-only research exceptions for their
+documented Sidecar scopes, not general upstream replacements or Sidecar
+fixes.
 
 The full chronology and control matrix are in
 [Incident History and Exclusions](Documentation/Screen-Mirroring/INCIDENT-HISTORY-AND-EXCLUSIONS.md).
@@ -58,6 +59,7 @@ See [Upstream and License](Documentation/UPSTREAM-AND-LICENSE.md).
 | **FeatureUnlock 1.3.1** | **Recommended / Latest** | Generic Darwin-25 Screen T2 route restoration | Designed for Darwin 25 as a family; runtime validated on macOS 26.5 / 25F71, macOS 26.5.2 / 25F84, and macOS 26.6 / 25G72 | `-cdfxscreen` |
 | **FeatureUnlock 1.2.0** | **Conservative exact reference** | Three exact Screen T2 contexts | Activates only on 25F71, 25F84, and 25G72 | `-cdfxscreen` |
 | **FeatureUnlock 2.2.0** | **Pre-release / experts only** | Generic 1.3.1 Screen T2 plus optional exact Sidecar research | Combined package tested only under 25F84 with MacPro7,1 identity; Sidecar output remains black | `-cdfxscreen` and optionally `-cdfxsidecar` |
+| **FeatureUnlock 2.3.1** | **Current research preview / developers only** | Generic 1.3.1 Screen T2 plus generic fail-closed Darwin-25 Sidecar research preflight | Runtime validated on 25F71, 25F84, and 25G72; stable Sidecar connection with black video; not a Sidecar fix | `-cdfxscreen` and optionally `-cdfxsidecar` |
 
 ## Downloads
 
@@ -66,11 +68,12 @@ See [Upstream and License](Documentation/UPSTREAM-AND-LICENSE.md).
 | **FeatureUnlock 1.3.1** | Recommended generic Screen Mirroring remedy for affected Darwin-25 x86_64 systems | **[Download FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/screen-t2-generic-1.3.1/FeatureUnlock-1.3.1-Generic-Screen-T2.zip)** |
 | **FeatureUnlock 1.2.0** | Conservative exact-build reference for 25F71, 25F84, and 25G72 | [Download FeatureUnlock 1.2.0](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/screen-t2-exact-1.2.0/FeatureUnlock-1.2.0-Exact-Multi-Context.zip) |
 | **FeatureUnlock 2.2.0** | Experts-only 25F84/MacPro7,1 Sidecar research pre-release | [Download FeatureUnlock 2.2.0 Research](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/sidecar-research-2.2.0-25F84/FeatureUnlock-2.2.0-Sidecar-Research-25F84-EXPERTS-ONLY.zip) |
+| **FeatureUnlock 2.3.1** | Current experts-only generic Darwin-25 Sidecar research preview for developers; stable connection with black video; not a Sidecar fix | [Download FeatureUnlock 2.3.1 Research](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/sidecar-research-2.3.1-darwin25/FeatureUnlock-2.3.1-Generic-Sidecar-Research-Darwin25-EXPERTS-ONLY.zip) |
 
 If the documented outgoing Screen Mirroring failure is not present, do not
-download FeatureUnlock 1.3.1 or 1.2.0. FeatureUnlock 2.2.0 should be
-considered only by experienced developers matching its exact 25F84,
-MacPro7,1 Sidecar research scope.
+download FeatureUnlock 1.3.1 or 1.2.0. FeatureUnlock 2.2.0 and 2.3.1 should
+be considered only by experienced developers matching their respective
+documented Sidecar research scopes.
 
 - FeatureUnlock 1.3.1 is recommended only for an affected Darwin-25 x86_64
   system that reproduces the documented outgoing Apple-receiver black-screen
@@ -79,6 +82,8 @@ MacPro7,1 Sidecar research scope.
   the same documented failure.
 - FeatureUnlock 2.2.0 is an unresolved research preview and is not a Sidecar
   fix.
+- FeatureUnlock 2.3.1 is an unresolved developers-only research preview and
+  is not a Sidecar fix.
 - Each link downloads the prepared `FeatureUnlock.kext` release package
   directly.
 - No branch or tag selection is required.
@@ -101,13 +106,16 @@ MacPro7,1 Sidecar research scope.
   25F84 MacPro7,1 Sidecar sender path. Its Screen component corresponds to
   1.3.1, but the combined package was tested only in the documented 25F84
   environment and its optional Sidecar component is not a functional fix.
-- FeatureUnlock 2.2.0 is the only independent research exception to the
+- FeatureUnlock 2.2.0 is the historical exact-build research exception to the
   Screen-failure requirement. Its two components are independently gated, but
   the retained combined runtime evidence used both `-cdfxscreen` and
   `-cdfxsidecar`; it does not establish a standalone `-cdfxsidecar`-only
   runtime validation.
-- If neither the documented Screen failure nor the exact 2.2.0 research scope
-  applies, download none of these packages.
+- FeatureUnlock 2.3.1 is the preferred developer research option for the
+  generic Darwin-25 Sidecar preflight. It is not a Sidecar fix and must remain
+  within its exact documented expert scope.
+- If neither the documented Screen failure nor a documented Sidecar research
+  scope applies, download none of these packages.
 
 ## Supported contract
 
@@ -130,6 +138,12 @@ to the generic 1.3.1 Screen implementation. The optional Sidecar component
 and the validated combined-package scope are exact to 25F84 and the documented
 MacPro7,1-identity test system. No combined-package claim is made for 25F71,
 25G72, or another SMBIOS identity.
+
+FeatureUnlock 2.3.1 retains the generic Screen 1.3.1 component and uses the
+generic fail-closed Darwin-25 Sidecar semantic preflight. Runtime validation
+covered 25F71, 25F84, and 25G72, but future Darwin-25 builds remain
+independent fail-closed compatibility tests; the stable Sidecar connections
+did not produce visible video.
 
 The added Screen T2 and Sidecar extensions have a support contract only on
 Darwin 25 x86_64. This project does not extend or redefine the compatibility
@@ -163,24 +177,26 @@ implementation.
 ## Boot arguments
 
 - `-cdfxscreen` requests the Screen route-selector correction.
-- `-cdfxsidecar` exists only in FeatureUnlock 2.2.0 and requests the exact
-  25F84 Sidecar research policy.
+- `-cdfxsidecar` exists only in the FeatureUnlock 2.2.0 and 2.3.1 research
+  tracks. It requests the exact 25F84 policy in 2.2.0 and the generic
+  fail-closed Darwin-25 semantic preflight in 2.3.1.
 
 The arguments and diagnostic state are independent. Do not use
 `-cdfxsidecar` with FeatureUnlock 1.3.1. Never enable the Sidecar research
-policy on a genuine Apple MacPro7,1. Within the exact documented 25F84
-MacPro7,1-identity Hackintosh research scope, an expert may select only
-`-cdfxsidecar` when Screen correction is not intended. That independent
-implementation gate is not a claim of standalone `-cdfxsidecar`-only runtime
-validation: the retained Screen A -> Sidecar -> Screen B evidence used both
-arguments active.
+policy on a genuine Apple MacPro7,1. FeatureUnlock 2.2.0 uses the exact
+documented 25F84 Sidecar research contract; FeatureUnlock 2.3.1 uses the
+generic fail-closed Darwin-25 Sidecar research contract runtime-validated on
+25F71, 25F84, and 25G72. Both implementations retain independent component
+gating. The retained Screen A -> Sidecar -> Screen B runtime evidence used
+both `-cdfxscreen` and `-cdfxsidecar`; standalone `-cdfxsidecar`-only runtime
+validation is not claimed.
 
 ## Installation summary
 
 For normal Screen Mirroring use, do not install FeatureUnlock 1.3.1 or 1.2.0
-unless the documented outgoing Apple-receiver failure is present. The 2.2.0
-package is a separate experts-only exception solely for its exact documented
-Sidecar research scope.
+unless the documented outgoing Apple-receiver failure is present.
+FeatureUnlock 2.2.0 and 2.3.1 are separate experts-only exceptions solely
+for their respective documented Sidecar research scopes.
 
 1. Use the `FeatureUnlock.kext` from the release matching the intended
    implementation and install it together with a compatible `Lilu.kext`.
@@ -191,8 +207,8 @@ Sidecar research scope.
    testing outgoing Screen Mirroring.
 
 Do not use `-cdfxsidecar` with the recommended 1.3.1 release. The argument is
-available only in the 2.2.0 research release. Never enable the Sidecar
-research policy on a genuine Apple MacPro7,1.
+available only in the 2.2.0 and 2.3.1 research tracks. Never enable the
+Sidecar research policy on a genuine Apple MacPro7,1.
 
 ## What the Screen patch does
 
@@ -328,6 +344,30 @@ sender path advanced beyond the earlier remote bridgeOS/VCP `-18` boundary,
 but functional Sidecar output was not achieved and the receiver/RTCP/
 presentation boundary remains unresolved.
 
+### FeatureUnlock 2.3.1 developer research preview
+
+FeatureUnlock 2.3.1 combines the existing generic Screen T2 1.3.1
+implementation with a generic, fail-closed Darwin 25 Sidecar research
+preflight. Its parser, semantic locator, authorization, mutation, and
+post-write verification were runtime-validated on macOS 26.5 / 25F71,
+macOS 26.5.2 / 25F84, and macOS 26.6 / 25G72.
+
+On all three tested builds, Screen Mirroring remained functional before and
+after the Sidecar session. Sidecar established a stable connection to the
+tested iPad, but visible Sidecar video remained black. FeatureUnlock 2.3.1 is
+therefore not a Sidecar fix; it is intended only for developers and
+controlled research.
+
+Users who require only the documented Screen Mirroring correction should
+continue to use FeatureUnlock 1.3.1. FeatureUnlock 2.2.0 remains available as
+the historical exact-25F84 Sidecar research implementation and runtime
+reference, while 2.3.1 is preferred for future developer research.
+
+Future Darwin 25 builds remain independent fail-closed compatibility tests.
+The Sidecar research path must not be used on genuine Apple MacPro7,1
+hardware. See the [2.3.1 implementation report](Documentation/Sidecar/FEATUREUNLOCK_2.3.1_GENERIC_DARWIN25_SIDECAR_RESEARCH_IMPLEMENTATION_AND_BUILD_REPORT.md)
+and [three-build runtime conclusion](Documentation/Sidecar/FEATUREUNLOCK_2.3.1_25F71_25F84_25G72_THREE_BUILD_RUNTIME_VALIDATION_AND_CONCLUSION.md).
+
 Read [Sidecar Research Status](Documentation/Sidecar/RESEARCH-STATUS.md) and
 [Expert Warning](Documentation/Sidecar/EXPERT-WARNING.md) before considering
 that experts-only research release or branch.
@@ -342,11 +382,14 @@ FeatureUnlock-Tahoe and `-cdfxsidecar` must not be loaded, and the reference
 must produce actual visible Sidecar output.
 
 The purpose is to compare a healthy sender/receiver-feedback sequence with the
-current 2.2.0 state, which reaches local H.264 encoding and media transport
-but does not produce visible iPad output. A reference may narrow the
-sender-format, encoder-backend, or RTCP boundary; it does not guarantee a fix
-and Mac-side logs may not expose exact SPS/PPS, decoder creation, or final
-presentation state.
+current 2.3.1 generic research state, which validates the production parser,
+semantic locator, authorization, mutation, and post-write verification on
+25F71, 25F84, and 25G72 but still produces black Sidecar video. Historical
+2.2.0 evidence separately reached the local H.264 / payload-123 / codec-100 /
+`VTEncoderXPCService` / RTP / FIR / RTCP-timeout / `-401` boundary. A
+reference may narrow the sender-format, encoder-backend, or RTCP boundary; it
+does not guarantee a fix and Mac-side logs may not expose exact SPS/PPS,
+decoder creation, or final presentation state.
 
 **Privacy warning:** do not publicly upload a complete sysdiagnose, a complete
 unfiltered log archive, an unreviewed collector output directory, serial
@@ -367,6 +410,8 @@ requirements.
 | 1.2.0 Exact Screen | Human-observed runtime validation | Human-observed runtime validation | Human-observed runtime validation |
 | 2.2.0 Generic Screen | Not tested as the combined 2.2.0 package | Visible Screen Mirroring succeeded before and after the Sidecar attempt in the same 25F84 boot | Not tested as the combined 2.2.0 package |
 | 2.2.0 Sidecar research | Unsupported | Exact mutation applied and post-write verified; local H.264/payload-123 sender path reached; iPad remained black | Unsupported |
+| FeatureUnlock 2.3.1 Generic Screen | Visible Screen Mirroring confirmed before and after the Sidecar attempt | Visible Screen Mirroring confirmed before and after the Sidecar attempt | Visible Screen Mirroring confirmed before and after the Sidecar attempt |
+| FeatureUnlock 2.3.1 Sidecar research | Generic parser and semantic mutation applied and post-write verified; final Sidecar connection stable; iPad video remained black | Generic parser and semantic mutation applied and post-write verified; final Sidecar connection stable; iPad video remained black | Generic parser and semantic mutation applied and post-write verified; final Sidecar connection stable; iPad video remained black |
 
 See the full [Screen Mirroring Test Matrix](Documentation/Screen-Mirroring/TEST-MATRIX.md).
 
@@ -398,6 +443,8 @@ contract.
 - [Sidecar Receiver Boundary](Documentation/Sidecar/RECEIVER-BOUNDARY.md)
 - [Sidecar Expert Warning](Documentation/Sidecar/EXPERT-WARNING.md)
 - [Working Non-T2 Sidecar Reference Log Request](Documentation/Sidecar/WORKING-NON-T2-REFERENCE-LOG-REQUEST.md)
+- [FeatureUnlock 2.3.1 Generic Darwin 25 Sidecar Research Implementation and Build Report](Documentation/Sidecar/FEATUREUNLOCK_2.3.1_GENERIC_DARWIN25_SIDECAR_RESEARCH_IMPLEMENTATION_AND_BUILD_REPORT.md)
+- [FeatureUnlock 2.3.1 Three-Build Runtime Validation and Conclusion](Documentation/Sidecar/FEATUREUNLOCK_2.3.1_25F71_25F84_25G72_THREE_BUILD_RUNTIME_VALIDATION_AND_CONCLUSION.md)
 - [Evidence Index](Documentation/EVIDENCE-INDEX.md)
 - [Continuous Integration](Documentation/CONTINUOUS-INTEGRATION.md)
 - [Building](Documentation/BUILDING.md)
@@ -405,6 +452,7 @@ contract.
 - [FeatureUnlock 1.3.1 Release Notes](RELEASE_NOTES/FeatureUnlock-1.3.1.md)
 - [FeatureUnlock 1.2.0 Release Notes](RELEASE_NOTES/FeatureUnlock-1.2.0.md)
 - [FeatureUnlock 2.2.0 Research Release Notes](RELEASE_NOTES/FeatureUnlock-2.2.0-RESEARCH.md)
+- [FeatureUnlock 2.3.1 Research Release Notes](RELEASE_NOTES/FeatureUnlock-2.3.1-RESEARCH.md)
 
 ## Building
 
