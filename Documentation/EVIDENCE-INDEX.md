@@ -14,6 +14,11 @@ private paths are included in this repository.
 | FeatureUnlock 2.2.0 integration runtime conclusion | `347c4fc43ccc93f5da75111c017c1479b65627def491cfb97cd22d2ee82a564d` |
 | Sidecar 2.1.0 receiver/RTCP boundary audit | `3fc2091f47ee12a70721c11f687ace4806d9ef99b435d3abb5bc93718fbe00ad` |
 
+FeatureUnlock 2.3.1 public-safe conclusions are documented in the
+[implementation and build report](Sidecar/FEATUREUNLOCK_2.3.1_GENERIC_DARWIN25_SIDECAR_RESEARCH_IMPLEMENTATION_AND_BUILD_REPORT.md)
+and the
+[25F71/25F84/25G72 runtime conclusion](Sidecar/FEATUREUNLOCK_2.3.1_25F71_25F84_25G72_THREE_BUILD_RUNTIME_VALIDATION_AND_CONCLUSION.md).
+
 ## Runtime evidence manifest identities
 
 | Evidence set | Classification | Manifest SHA-256 |
