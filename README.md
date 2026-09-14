@@ -516,7 +516,7 @@ preserved unchanged. See
 
 ## Credits
 
-- **KGP / kgp-macPro** — Project lead; original problem identification;
+- **[KGP / kgp-macPro](https://github.com/kgp-macPro)** — Project lead; original problem identification;
   experimental design; hardware, operating-system, and multi-build runtime
   validation; evidence collection; technical review; and publication.
 - **ChatGPT by OpenAI** — Technical research and reasoning partner for
@@ -526,7 +526,7 @@ preserved unchanged. See
 - **OpenAI Codex CLI** — Repository and source analysis, implementation,
   static validation, automated testing, build verification, release
   packaging, Git-history construction, and publication auditing.
-- **Acidanthera and the original FeatureUnlock contributors** — Original
+- **[Acidanthera and the original FeatureUnlock contributors](https://github.com/acidanthera/FeatureUnlock)** — Original
   FeatureUnlock architecture, source base, upstream history, and continuing
   development.
 - **vit9696 and contributors** — Lilu and its plugin architecture.
