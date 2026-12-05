@@ -25,7 +25,13 @@ ROOT = Path(__file__).resolve().parents[2]
 U64_MAX = (1 << 64) - 1
 
 EDITION_BY_REF = {
-    "main": ("1.3.1", "FeatureUnlock-1.3.1"),
+    "main": ("2.3.1", "FeatureUnlock-2.3.1-GoldenGate-Screen"),
+    "golden-gate-screen-2.3.1": (
+        "2.3.1", "FeatureUnlock-2.3.1-GoldenGate-Screen"
+    ),
+    "sidecar-research-2.3.1-darwin25": (
+        "2.3.1", "FeatureUnlock-2.3.1-Sidecar-Research"
+    ),
     "screen-t2-generic-1.3.1": ("1.3.1", "FeatureUnlock-1.3.1"),
     "reference/screen-t2-exact-1.2.0": (
         "1.2.0",
@@ -43,6 +49,11 @@ EDITION_BY_REF = {
 }
 
 HISTORICAL_CONTEXT = {
+    "2.3.1": (
+        "Physical Golden Gate 26B131 Screen Mirroring confirmed",
+        "CI checks public source and synthetic invariants; physical receiver "
+        "validation is documented separately and is not reproduced in CI.",
+    ),
     "1.3.1": (
         "181/181 historical",
         "CI runs 37 targeted public assertions; the retained 144-assertion "
@@ -794,7 +805,7 @@ def apply_sidecar(
     )
 
 
-def sidecar_tests(targeted_count: int) -> Checks:
+def sidecar_tests(targeted_count: int, golden_gate: bool = False) -> Checks:
     checks = Checks("FeatureUnlock 2.2.0 public Sidecar integration tests")
     source = (ROOT / "FeatureUnlock/sidecar_bridge_policy.cpp").read_text()
     kern = (ROOT / "FeatureUnlock/kern_start.cpp").read_text()
@@ -804,16 +815,18 @@ def sidecar_tests(targeted_count: int) -> Checks:
     replacement_context = source_array(source, "kReplacementContext")
 
     checks.check(targeted_count == 37, "targeted Screen suite remains 37/37")
-    checks.check(
-        sha256(screen)
-        == "7aef7f0f5fc89ac59561698beeb1cf559e76d10fa06e2234f1a87e3b4244545f",
-        "Generic Screen source matches validated 1.3.1",
+    expected_screen = (
+        "1f1a585d1925d9a80beb48180bf988b9d470fbb99e7eb7eda5ecdbaba27a475f"
+        if golden_gate else
+        "7aef7f0f5fc89ac59561698beeb1cf559e76d10fa06e2234f1a87e3b4244545f"
     )
-    checks.check(
-        sha256(screen_header)
-        == "7436b23692674ec576ec651d8a5769f6c5950cc07e3d4a447b33da7e77e31234",
-        "Generic Screen header matches validated 1.3.1",
+    expected_header = (
+        "d0f54613c385d2e23f84d6fe99b6d298967332f6771de53889ec827172a7914e"
+        if golden_gate else
+        "7436b23692674ec576ec651d8a5769f6c5950cc07e3d4a447b33da7e77e31234"
     )
+    checks.check(sha256(screen) == expected_screen, "Screen source identity")
+    checks.check(sha256(screen_header) == expected_header, "Screen header identity")
     checks.check(
         kern.index("FunctionCast(patched_cs_validate_page")
         < kern.index("ScreenT2Preflight::handleValidatedPage")
@@ -1158,6 +1171,67 @@ def sidecar_tests(targeted_count: int) -> Checks:
     return checks
 
 
+def golden_gate_tests() -> Checks:
+    checks = Checks("Golden Gate Screen source boundary")
+    root = ROOT / "FeatureUnlock"
+    kern = (root / "kern_start.cpp").read_text()
+    screen = (root / "screen_t2_preflight.cpp").read_text()
+    patterns = (root / "golden_gate_screen_patterns.hpp").read_bytes()
+    checks.check(
+        sha256(patterns) ==
+        "9475c273ae67c29ce677969fa9d747bb4a57086bfc4385da4826fd13fec490ad",
+        "Golden Gate masked pattern source matches physical-test source",
+    )
+    checks.check(
+        'checkKernelArgument("-cdfxscreen")' in kern
+        and "!screen_selector_requested" in kern
+        and '"Darwin 27 load-only: screen route not requested"' in kern,
+        "Darwin 27 Screen path requires explicit boot argument",
+    )
+    checks.check(
+        "getKernelVersion() == static_cast<KernelVersion>(27)" in kern
+        and "legacy feature patches disabled" in kern,
+        "legacy patch sets are disabled on Darwin 27",
+    )
+    checks.check(
+        "getKernelVersion() == KernelVersion::Tahoe" in kern
+        and "SidecarBridgePolicy::configure" in kern,
+        "Tahoe Screen and Sidecar code paths remain present",
+    )
+    checks.check(
+        "kGoldenGateInitialDelayMilliseconds = 120000" in screen
+        and "kGGCacheEntryPath" in screen,
+        "Golden Gate cache access has its own delayed preflight",
+    )
+    checks.check(
+        "kGGProducerPattern" in screen
+        and "kGGConsumerPattern" in screen
+        and "kGGProducerReplacement" in screen,
+        "Golden Gate producer, consumer and replacement are separate",
+    )
+    checks.check("26B131" not in kern + screen + patterns.decode(),
+                 "no exact Golden Gate build-number gate is embedded")
+    return checks
+
+
+def retained_sidecar_231_tests() -> Checks:
+    checks = Checks("retained 2.3.1 Tahoe Sidecar source")
+    expected = {
+        "sidecar_bridge_policy.cpp":
+            "926ebbad97b6777da29f009d69577e74948f5744cdfa25de339f529d756b0ba2",
+        "sidecar_bridge_policy.hpp":
+            "e52ae1341a766b6a6ee2e696825403bce731584f7784eb75c29e6c7e07a1a5f3",
+        "sidecar_cache_metadata.hpp":
+            "025bd783c3352aef2267107727a1c060db44def75d22d0ecf83c1f4073b38c5b",
+    }
+    for name, digest in expected.items():
+        checks.check(
+            sha256((ROOT / "FeatureUnlock" / name).read_bytes()) == digest,
+            f"{name} matches the published 2.3.1 Tahoe research source",
+        )
+    return checks
+
+
 def markdown_links(common: Checks) -> None:
     link_pattern = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
     for markdown in sorted(ROOT.rglob("*.md")):
@@ -1268,6 +1342,10 @@ def common_validation(version: str) -> Checks:
     common.check(True, "GitHub issue-form YAML parses")
 
     mappings = (
+        (
+            "golden-gate-screen-2.3.1",
+            "FeatureUnlock-2.3.1-GoldenGate-Screen.zip",
+        ),
         (
             "screen-t2-generic-1.3.1",
             "FeatureUnlock-1.3.1-Generic-Screen-T2.zip",
@@ -1398,12 +1476,29 @@ def main() -> int:
         if version == "1.3.1":
             edition_count = generic.count
             edition_summary = f"{generic.count}/{generic.count}"
-        else:
-            sidecar = sidecar_tests(generic.count)
-            edition_count = generic.count + sidecar.count
+        elif version == "2.3.1":
+            retained = retained_sidecar_231_tests()
+            golden_gate_release = selected in {"main", "golden-gate-screen-2.3.1"}
+            golden_gate = golden_gate_tests() if golden_gate_release else None
+            edition_count = generic.count + retained.count + (
+                golden_gate.count if golden_gate else 0
+            )
             edition_summary = (
                 f"{edition_count}/{edition_count} "
-                f"(Screen {generic.count} + integration {sidecar.count})"
+                f"(Screen {generic.count} + retained Sidecar {retained.count}"
+                f" + Golden Gate {golden_gate.count if golden_gate else 0})"
+            )
+        else:
+            golden_gate_release = selected in {"main", "golden-gate-screen-2.3.1"}
+            sidecar = sidecar_tests(generic.count, golden_gate=golden_gate_release)
+            golden_gate = golden_gate_tests() if golden_gate_release else None
+            edition_count = generic.count + sidecar.count + (
+                golden_gate.count if golden_gate else 0
+            )
+            edition_summary = (
+                f"{edition_count}/{edition_count} "
+                f"(Screen {generic.count} + integration {sidecar.count}"
+                f" + Golden Gate {golden_gate.count if golden_gate else 0})"
             )
 
     historical, boundary = HISTORICAL_CONTEXT[version]

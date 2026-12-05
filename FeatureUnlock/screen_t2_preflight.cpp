@@ -5,8 +5,8 @@
 //  The Screen T2 selector is shared only by outgoing AirPlay Screen
 //  Mirroring.  This implementation does not authorize from a UUID, build
 //  label, fixed subcache, or a first page-local masked match.  A deferred,
-//  read-only preflight resolves the active Darwin-25 x86_64h cache family,
-//  validates the exact AirPlaySender producer and consumer contracts, and
+//  read-only preflight resolves the active x86_64 cache family for Darwin
+//  25 or 27, validates the AirPlaySender producer and consumer contracts, and
 //  publishes one immutable vnode/page/offset authorization.  The validation
 //  callback then performs only exact bounded work after Apple's validator.
 //
@@ -38,6 +38,9 @@ static constexpr char kVersion[] = "1.3.1";
 static constexpr char kCacheEntryPath[] =
     "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/"
     "dyld_shared_cache_x86_64h";
+static constexpr char kGGCacheEntryPath[] =
+    "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/"
+    "dyld_shared_cache_x86_64";
 static constexpr char kAirPlaySenderInstallName[] =
     "/System/Library/PrivateFrameworks/AirPlaySender.framework/Versions/A/"
     "AirPlaySender";
@@ -45,6 +48,9 @@ static constexpr char kUdpExport[] = "_APEndpointStreamScreenUDPCreate";
 static constexpr char kClassicExport[] = "_APEndpointStreamScreenCreate";
 static constexpr char kScope[] =
     "Darwin-25-x86_64-AirPlaySender-exact-image-preflight-authorized-"
+    "native-classic-Screen-route-selector-only";
+static constexpr char kGGScope[] =
+    "Darwin-27-x86_64-AirPlaySender-producer-consumer-preflight-"
     "native-classic-Screen-route-selector-only";
 
 static constexpr size_t kPageSize = 4096;
@@ -69,6 +75,9 @@ static constexpr size_t kMaxExportTrieBytes = 1024 * 1024;
 static constexpr size_t kMaxInstallName = 256;
 static constexpr uint32_t kPreflightRetryCount = 20;
 static constexpr uint32_t kPreflightRetryMilliseconds = 250;
+// Darwin 27 can still be setting up the root volume when kext start runs.
+// An immediate vnode_lookup there panics on a non-sleepable mount lock.
+static constexpr uint32_t kGoldenGateInitialDelayMilliseconds = 120000;
 
 static constexpr uint8_t kOriginalSelector[kMutationLength] {
     0x0F, 0x95, 0xC0
@@ -168,6 +177,9 @@ static_assert(sizeof(kProducerMask) == kProducerLength, "producer mask length");
 static_assert(sizeof(kProducerReplacement) == kProducerLength, "producer replacement length");
 static_assert(sizeof(kConsumerPattern) == kConsumerLength, "consumer pattern length");
 static_assert(sizeof(kConsumerMask) == kConsumerLength, "consumer mask length");
+#include "golden_gate_screen_patterns.hpp"
+static_assert(sizeof(kGGProducerPattern) == kProducerLength, "Golden Gate producer length");
+static_assert(sizeof(kGGConsumerPattern) == kConsumerLength, "Golden Gate consumer length");
 static_assert(ATOMIC_INT_LOCK_FREE == 2, "32-bit state atomics must be lock-free");
 static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "64-bit diagnostic atomics must be lock-free");
 
@@ -568,6 +580,7 @@ static _Atomic(uint64_t) gCacheHeaderFirstMapping = ATOMIC_VAR_INIT(0);
 
 static bool gRequested;
 static bool gEligible;
+static bool gGoldenGate;
 static Authorization gAuthorization {};
 static CacheFamily gFamily {};
 static thread_call_t gPreflightCall {};
@@ -608,7 +621,35 @@ static bool maskedEqual(
     return true;
 }
 
+static const char *cacheEntryPath() {
+    return gGoldenGate ? kGGCacheEntryPath : kCacheEntryPath;
+}
+
+static const uint8_t *producerPattern() {
+    return gGoldenGate ? kGGProducerPattern : kProducerPattern;
+}
+
+static const uint8_t *producerMask() {
+    return gGoldenGate ? kGGProducerMask : kProducerMask;
+}
+
+static const uint8_t *producerReplacement() {
+    return gGoldenGate ? kGGProducerReplacement : kProducerReplacement;
+}
+
+static const uint8_t *consumerPattern() {
+    return gGoldenGate ? kGGConsumerPattern : kConsumerPattern;
+}
+
+static const uint8_t *consumerMask() {
+    return gGoldenGate ? kGGConsumerMask : kConsumerMask;
+}
+
 static bool patternDefinitionsValid() {
+    const auto producer = producerPattern();
+    const auto replacement = producerReplacement();
+    const auto producerWildcards = producerMask();
+    const auto consumerWildcards = consumerMask();
     size_t producerInvariant = 0;
     size_t producerWildcard = 0;
     size_t consumerInvariant = 0;
@@ -616,13 +657,13 @@ static bool patternDefinitionsValid() {
     size_t differences = 0;
 
     for (size_t index = 0; index < kProducerLength; index++) {
-        if (kProducerMask[index] == 0xFF)
+        if (producerWildcards[index] == 0xFF)
             producerInvariant++;
-        else if (kProducerMask[index] == 0x00)
+        else if (producerWildcards[index] == 0x00)
             producerWildcard++;
         else
             return false;
-        if (kProducerPattern[index] != kProducerReplacement[index]) {
+        if (producer[index] != replacement[index]) {
             if (index < kProducerSelectorOffset ||
                 index >= kProducerSelectorOffset + kMutationLength)
                 return false;
@@ -630,34 +671,44 @@ static bool patternDefinitionsValid() {
         }
     }
     for (size_t index = 0; index < kConsumerLength; index++) {
-        if (kConsumerMask[index] == 0xFF)
+        if (consumerWildcards[index] == 0xFF)
             consumerInvariant++;
-        else if (kConsumerMask[index] == 0x00)
+        else if (consumerWildcards[index] == 0x00)
             consumerWildcard++;
         else
             return false;
     }
 
-    return producerInvariant == 126 && producerWildcard == 44 &&
-        consumerInvariant == 183 && consumerWildcard == 32 &&
+    const bool expectedCounts = gGoldenGate ?
+        (producerInvariant == 122 && producerWildcard == 48 &&
+         consumerInvariant == 157 && consumerWildcard == 58) :
+        (producerInvariant == 126 && producerWildcard == 44 &&
+         consumerInvariant == 183 && consumerWildcard == 32);
+    return expectedCounts &&
         differences == kMutationLength &&
         bytesEqual(
-            kProducerPattern + kProducerSelectorOffset,
+            producer + kProducerSelectorOffset,
             kOriginalSelector,
             kMutationLength
         ) &&
         bytesEqual(
-            kProducerReplacement + kProducerSelectorOffset,
+            replacement + kProducerSelectorOffset,
             kReplacementSelector,
             kMutationLength
         ) &&
         bytesEqual(
-            kProducerPattern + kProducerStoreOffset,
-            reinterpret_cast<const uint8_t *>(
-                "\x41\x88\x86\x11\x01\x00\x00"
-            ),
-            7
-        );
+            producer + kProducerStoreOffset,
+            reinterpret_cast<const uint8_t *>("\x41\x88\x86"),
+            3
+        ) &&
+        (gGoldenGate || bytesEqual(
+            producer + kProducerStoreOffset + 3,
+            reinterpret_cast<const uint8_t *>("\x11\x01\x00\x00"),
+            4
+        )) &&
+        (!gGoldenGate ||
+         (producerWildcards[kProducerStoreOffset + 3] == 0 &&
+          producerWildcards[kProducerStoreOffset + 6] == 0));
 }
 
 static void setStage(Stage stage) {
@@ -983,10 +1034,17 @@ static void releaseFamilyExcept(CacheFamily &family, vnode_t keep) {
 }
 
 static bool cacheMagicValid(const char magic[16]) {
-    static constexpr char expected[16] {
+    static constexpr char expectedTahoe[16] {
         'd','y','l','d','_','v','1',' ','x','8','6','_','6','4','h','\0'
     };
-    return memcmp(magic, expected, sizeof(expected)) == 0;
+    static constexpr char expectedGoldenGate[16] {
+        'd','y','l','d','_','v','1',' ',' ','x','8','6','_','6','4','\0'
+    };
+    return memcmp(
+        magic,
+        gGoldenGate ? expectedGoldenGate : expectedTahoe,
+        sizeof(expectedTahoe)
+    ) == 0;
 }
 
 static bool parseMappings(
@@ -1221,7 +1279,7 @@ static bool resolveCacheFamily(vfs_context_t context) {
     setCacheHeaderSubstage(CacheHeaderSubstage::MainEntryProbe);
     if (!retainFile(
             gFamily.files[0],
-            kCacheEntryPath,
+            cacheEntryPath(),
             context,
             CacheHeaderPredicate::CHB01,
             CacheHeaderPredicate::CHB02,
@@ -1392,7 +1450,7 @@ static bool resolveCacheFamily(vfs_context_t context) {
         char path[PATH_MAX];
         const size_t baseLength = strlcpy(
             path,
-            kCacheEntryPath,
+            cacheEntryPath(),
             sizeof(path)
         );
         if (baseLength >= sizeof(path)) {
@@ -2193,6 +2251,19 @@ static bool decodeRel32Target(
 }
 
 static bool producerWitnessesValid(const MatchResult &producer) {
+    if (gGoldenGate) {
+        uint32_t field = 0;
+        memcpy(&field, producer.bytes + kProducerStoreOffset + 3, sizeof(field));
+        return producer.count == 1 && field != 0 && field <= 0x10000 &&
+            bytesEqual(producer.bytes + 0x26,
+                reinterpret_cast<const uint8_t *>("\x48\x85\xC0"), 3) &&
+            bytesEqual(producer.bytes + kProducerSelectorOffset,
+                kOriginalSelector, kMutationLength) &&
+            bytesEqual(producer.bytes + 0x2C,
+                reinterpret_cast<const uint8_t *>("\xEB\x63"), 2) &&
+            bytesEqual(producer.bytes + kProducerStoreOffset,
+                reinterpret_cast<const uint8_t *>("\x41\x88\x86"), 3);
+    }
     return producer.count == 1 &&
         bytesEqual(
             producer.bytes + 0x26,
@@ -2222,9 +2293,31 @@ static bool consumerWitnessesValid(
     const MatchResult &consumer,
     uint64_t udpExport,
     uint64_t classicExport,
+    uint32_t producerField,
     uint64_t &udpTarget,
     uint64_t &classicTarget
 ) {
+    if (gGoldenGate) {
+        uint32_t consumerField = 0;
+        int32_t branchDisplacement = 0;
+        memcpy(&consumerField, consumer.bytes + 2, sizeof(consumerField));
+        memcpy(&branchDisplacement, consumer.bytes + 9,
+               sizeof(branchDisplacement));
+        const uint64_t branchTarget = consumer.vmAddress + 13 +
+            static_cast<int64_t>(branchDisplacement);
+        return consumer.count == 1 && consumerField == producerField &&
+            bytesEqual(consumer.bytes,
+                reinterpret_cast<const uint8_t *>("\x80\xBB"), 2) &&
+            bytesEqual(consumer.bytes + 6,
+                reinterpret_cast<const uint8_t *>("\x00\x0F\x84"), 3) &&
+            branchTarget == consumer.vmAddress + 0x8E &&
+            decodeRel32Target(consumer.bytes, kConsumerLength, 0x73,
+                consumer.vmAddress + 0x73, udpTarget) &&
+            decodeRel32Target(consumer.bytes, kConsumerLength, 0xC1,
+                consumer.vmAddress + 0xC1, classicTarget) &&
+            udpTarget == udpExport && classicTarget == classicExport &&
+            udpTarget != classicTarget;
+    }
     if (consumer.count != 1 ||
         !bytesEqual(
             consumer.bytes,
@@ -2322,8 +2415,8 @@ static bool runPreflight(vfs_context_t context) {
             layout.textFileOffset,
             layout.textSize,
             layout.textAddress,
-            kProducerPattern,
-            kProducerMask,
+            producerPattern(),
+            producerMask(),
             kProducerLength,
             producer,
             context
@@ -2333,8 +2426,8 @@ static bool runPreflight(vfs_context_t context) {
             layout.textFileOffset,
             layout.textSize,
             layout.textAddress,
-            kProducerReplacement,
-            kProducerMask,
+            producerReplacement(),
+            producerMask(),
             kProducerLength,
             replacement,
             context
@@ -2432,8 +2525,8 @@ static bool runPreflight(vfs_context_t context) {
             layout.textFileOffset,
             layout.textSize,
             layout.textAddress,
-            kConsumerPattern,
-            kConsumerMask,
+            consumerPattern(),
+            consumerMask(),
             kConsumerLength,
             consumer,
             context
@@ -2456,10 +2549,14 @@ static bool runPreflight(vfs_context_t context) {
     }
     uint64_t udpTarget;
     uint64_t classicTarget;
+    uint32_t producerField = 0;
+    memcpy(&producerField, producer.bytes + kProducerStoreOffset + 3,
+           sizeof(producerField));
     if (!consumerWitnessesValid(
             consumer,
             udpExport,
             classicExport,
+            producerField,
             udpTarget,
             classicTarget
         )) {
@@ -2569,14 +2666,14 @@ static bool possibleTargetInPage(const uint8_t *bytes) {
             continue;
         if (maskedEqual(
                 bytes + offset,
-                kProducerPattern,
-                kProducerMask,
+                producerPattern(),
+                producerMask(),
                 kProducerLength
             ) ||
             maskedEqual(
                 bytes + offset,
-                kProducerReplacement,
-                kProducerMask,
+                producerReplacement(),
+                producerMask(),
                 kProducerLength
             ))
             return true;
@@ -2846,7 +2943,7 @@ static void publishDiagnostics() {
         formatUuid(gAuthorization.imageUuid, imageUuid);
     }
     setStringProperty(root, "CDFXScreenSelectorCandidateVersion", kVersion);
-    setStringProperty(root, "CDFXScreenSelectorScope", kScope);
+    setStringProperty(root, "CDFXScreenSelectorScope", gGoldenGate ? kGGScope : kScope);
     root->setProperty(
         "CDFXScreenSelectorRequested",
         gRequested ? kOSBooleanTrue : kOSBooleanFalse
@@ -3151,6 +3248,9 @@ static void preflightWorker(
         ) != Gate::Pending)
         return;
 
+    if (gGoldenGate && atomic_load_explicit(&gRetryCount, memory_order_acquire) == 0)
+        SYSLOG("fu_fix", "Darwin 27 Screen preflight worker entered");
+
     vfs_context_t context = vfs_context_create(nullptr);
     if (context == nullptr) {
         failClosed(FailReason::CacheEntryUnavailable);
@@ -3164,11 +3264,13 @@ static void preflightWorker(
     setCacheHeaderContext(0, UINT32_MAX, nullptr);
     setCacheHeaderSubstage(CacheHeaderSubstage::MainEntryProbe);
     const int lookup = vnode_lookup(
-        kCacheEntryPath,
+        cacheEntryPath(),
         VNODE_LOOKUP_NOFOLLOW,
         &probe,
         context
     );
+    if (gGoldenGate)
+        SYSLOG("fu_fix", "Darwin 27 Screen cache lookup status %d", lookup);
     atomic_store_explicit(
         &gCacheHeaderLookupResult,
         static_cast<uint32_t>(lookup),
@@ -3196,6 +3298,26 @@ static void preflightWorker(
     runPreflight(context);
     vfs_context_rele(context);
 
+    if (gGoldenGate)
+        SYSLOG("fu_fix", "Darwin 27 Screen preflight gate %u reason %u",
+            atomic_load_explicit(&gGate, memory_order_acquire),
+            atomic_load_explicit(&gFailReason, memory_order_acquire));
+    if (gGoldenGate && atomic_load_explicit(&gGate, memory_order_acquire) ==
+            static_cast<uint32_t>(Gate::FailedClosed)) {
+        SYSLOG("fu_fix", "Darwin 27 Screen cache CHB %u stage %u file %u subcache %u",
+            atomic_load_explicit(&gCacheHeaderPredicate, memory_order_acquire),
+            atomic_load_explicit(&gCacheHeaderSubstage, memory_order_acquire),
+            atomic_load_explicit(&gCacheHeaderFileIndex, memory_order_acquire),
+            atomic_load_explicit(&gCacheHeaderSubcacheIndex, memory_order_acquire));
+        SYSLOG("fu_fix", "Darwin 27 Screen cache expected %llu observed %llu read %u io %u",
+            static_cast<unsigned long long>(atomic_load_explicit(
+                &gCacheHeaderExpected, memory_order_acquire)),
+            static_cast<unsigned long long>(atomic_load_explicit(
+                &gCacheHeaderObserved, memory_order_acquire)),
+            atomic_load_explicit(&gCacheHeaderReadResult, memory_order_acquire),
+            atomic_load_explicit(&gCacheHeaderFileIoError, memory_order_acquire));
+    }
+
     const Gate gate = static_cast<Gate>(
         atomic_load_explicit(&gGate, memory_order_acquire)
     );
@@ -3205,10 +3327,11 @@ static void preflightWorker(
 
 } // anonymous namespace
 
-void configure(bool requested, bool darwin25Eligible) {
+void configure(bool requested, bool darwin25Eligible, bool darwin27Eligible) {
     resetCacheHeaderDiagnostics();
     gRequested = requested;
-    gEligible = requested && darwin25Eligible;
+    gGoldenGate = darwin27Eligible && !darwin25Eligible;
+    gEligible = requested && (darwin25Eligible != darwin27Eligible);
     if (!requested) {
         atomic_store_explicit(
             &gGate,
@@ -3218,7 +3341,7 @@ void configure(bool requested, bool darwin25Eligible) {
         setStage(Stage::GenericUnrequested);
         return;
     }
-    if (!darwin25Eligible) {
+    if (!gEligible) {
         atomic_store_explicit(
             &gGate,
             static_cast<uint32_t>(Gate::FailedClosed),
@@ -3262,7 +3385,10 @@ void startPreflight() {
         return;
     }
     setStage(Stage::PreflightPending);
-    thread_call_enter(gPreflightCall);
+    if (gGoldenGate)
+        scheduleCall(gPreflightCall, kGoldenGateInitialDelayMilliseconds);
+    else
+        thread_call_enter(gPreflightCall);
 }
 
 void startDiagnostics() {

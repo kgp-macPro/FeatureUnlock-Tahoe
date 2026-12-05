@@ -1,5 +1,16 @@
 FeatureUnlock Changelog
 ======================
+
+### Golden Gate Screen Mirroring (embedded kext version 2.3.1)
+- Added an opt-in Darwin 27 x86_64 AirPlaySender Screen route preflight behind
+  `-cdfxscreen` for the [HAO-X299 Golden Gate project](https://github.com/kgp-macPro/HAO-X299).
+- Confirmed visible X299 to MacBook Pro M1 Screen Mirroring on build 26B131;
+  reverse-direction reception was also observed.
+- Kept the Darwin 25 Tahoe Screen and optional Sidecar research source paths.
+  The combined binary has not yet been regression tested under Tahoe.
+- Published the exact physical-test 2.3.1 binary as the latest release; the
+  1.3.1 Tahoe Screen-only release remains the recommended Tahoe download.
+
 ### v1.1.8
 - Added constants for macOS 26 support
 

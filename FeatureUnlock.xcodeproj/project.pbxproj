@@ -14,6 +14,7 @@
 		CEDE8D7C22984FE600C73034 /* plugin_start.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CEDE8D7822984F7700C73034 /* plugin_start.cpp */; };
 		CEDE8D7E2298501600C73034 /* kern_start.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CEDE8D7D2298501600C73034 /* kern_start.cpp */; };
 		F13000012729000100130000 /* screen_t2_preflight.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F13000022729000100130000 /* screen_t2_preflight.cpp */; };
+		F22000012730000100220000 /* sidecar_bridge_policy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F22000022730000100220000 /* sidecar_bridge_policy.cpp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -68,6 +69,9 @@
 		CEDE8D7D2298501600C73034 /* kern_start.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = kern_start.cpp; sourceTree = "<group>"; };
 		F13000022729000100130000 /* screen_t2_preflight.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = screen_t2_preflight.cpp; sourceTree = "<group>"; };
 		F13000032729000100130000 /* screen_t2_preflight.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = screen_t2_preflight.hpp; sourceTree = "<group>"; };
+		F22000022730000100220000 /* sidecar_bridge_policy.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = sidecar_bridge_policy.cpp; sourceTree = "<group>"; };
+		F22000032730000100220000 /* sidecar_bridge_policy.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = sidecar_bridge_policy.hpp; sourceTree = "<group>"; };
+		F23000012731000100230000 /* sidecar_cache_metadata.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = sidecar_cache_metadata.hpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -108,6 +112,9 @@
 				CEDE8D7D2298501600C73034 /* kern_start.cpp */,
 				F13000022729000100130000 /* screen_t2_preflight.cpp */,
 				F13000032729000100130000 /* screen_t2_preflight.hpp */,
+				F22000022730000100220000 /* sidecar_bridge_policy.cpp */,
+				F22000032730000100220000 /* sidecar_bridge_policy.hpp */,
+				F23000012731000100230000 /* sidecar_cache_metadata.hpp */,
 				AE9660BC273F482D00EDFBA7 /* kern_dyld_patch.hpp */,
 				AE22301327A3354F00BCB298 /* kern_usr_patch.hpp */,
 				AEFBA4D5290E2C660059F9D8 /* kern_model_info.hpp */,
@@ -311,6 +318,7 @@
 				CEDE8D7C22984FE600C73034 /* plugin_start.cpp in Sources */,
 				CEDE8D7E2298501600C73034 /* kern_start.cpp in Sources */,
 				F13000012729000100130000 /* screen_t2_preflight.cpp in Sources */,
+				F22000012730000100220000 /* sidecar_bridge_policy.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -453,7 +461,7 @@
 				MODULE_NAME = com.Khronokernel.FeatureUnlock;
 				MODULE_START = "$(PRODUCT_NAME)_kern_start";
 				MODULE_STOP = "$(PRODUCT_NAME)_kern_stop";
-				MODULE_VERSION = 1.3.1;
+				MODULE_VERSION = 2.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.khronokernel.FeatureUnlock;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				WRAPPER_EXTENSION = kext;
@@ -479,7 +487,7 @@
 				MODULE_NAME = com.Khronokernel.FeatureUnlock;
 				MODULE_START = "$(PRODUCT_NAME)_kern_start";
 				MODULE_STOP = "$(PRODUCT_NAME)_kern_stop";
-				MODULE_VERSION = 1.3.1;
+				MODULE_VERSION = 2.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.khronokernel.FeatureUnlock;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				WRAPPER_EXTENSION = kext;

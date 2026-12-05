@@ -2,7 +2,7 @@
 //  screen_t2_preflight.hpp
 //  FeatureUnlock.kext
 //
-//  Private Darwin-25 x86_64 Screen T2 preflight authorization.
+//  Private Darwin-25 and Darwin-27 x86_64 Screen T2 preflight authorization.
 //
 
 #ifndef screen_t2_preflight_hpp
@@ -13,7 +13,7 @@
 
 namespace ScreenT2Preflight {
 
-void configure(bool requested, bool darwin25Eligible);
+void configure(bool requested, bool darwin25Eligible, bool darwin27Eligible);
 void observerInstalled(bool installed);
 void startPreflight();
 void startDiagnostics();

@@ -1,11 +1,54 @@
 # FeatureUnlock-Tahoe
 
-![Visible outgoing Screen Mirroring from the X299 Hackintosh to a MacBook Pro M1 receiver](Documentation/Images/FeatureUnlock-Tahoe-Screen-Mirroring-X299-to-MacBook-Pro-M1.jpg)
+Screen Mirroring correction for affected **macOS Tahoe and Golden Gate** x86_64 systems. The established repository name and URL remain unchanged.
 
 [![CI](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/actions/workflows/ci.yml)
 
 > This is an independent FeatureUnlock-derived project and is not an official
 > Acidanthera release.
+
+## Golden Gate breakthrough — 5 December 2026
+
+The new [Golden Gate Screen Mirroring release](RELEASE_NOTES/FeatureUnlock-2.3.1-GOLDEN-GATE-SCREEN.md)
+restores visible outgoing Screen Mirroring from our [HAO-X299 macOS 27 Golden
+Gate project](https://github.com/kgp-macPro/HAO-X299) to a MacBook Pro M1.
+On the physical X299, the feature was confirmed on build **26B131**: the
+`-cdfxscreen` path was applied and verified after boot, and the MacBook Pro
+displayed the Hackintosh desktop. We also tested the reverse direction, from
+the MacBook Pro to the X299. The reverse test demonstrates that the X299 can
+receive a visible image; it is not evidence that the sender-side patch is
+needed in that direction.
+
+<a href="Documentation/Images/FeatureUnlock-Golden-Gate-Hack-to-MacBook-Pro.jpg"><img src="Documentation/Images/FeatureUnlock-Golden-Gate-Hack-to-MacBook-Pro.jpg" width="720" alt="Golden Gate X299 desktop visibly mirrored to the MacBook Pro M1; About This Hack open"></a>
+
+*Golden Gate X299 → MacBook Pro M1: the previously black receiver now shows the desktop.*
+
+<a href="Documentation/Images/FeatureUnlock-Golden-Gate-MacBook-Pro-to-Hack.jpg"><img src="Documentation/Images/FeatureUnlock-Golden-Gate-MacBook-Pro-to-Hack.jpg" width="720" alt="MacBook Pro desktop visibly mirrored to the X299 display; About This Hack open"></a>
+
+*MacBook Pro M1 → X299: the reverse direction also displays an image.*
+
+The released kext contains the **same 2.3.1 binary** used in the
+successful physical test. It adds a separate, opt-in Darwin 27 x86_64 Screen
+route preflight. It changes only the validated selector bytes after checking
+the live AirPlaySender producer, consumer, constructor, cache page and exact
+target. A mismatch fails closed. It has no exact Golden Gate build allowlist;
+future builds still need their own runtime validation. On Golden Gate, the
+legacy feature patches and Sidecar research path stay inactive.
+
+The existing Darwin 25 Tahoe Screen and optional Sidecar research paths remain
+in the source. This new combined binary has not yet been regression tested on
+Tahoe. An intermittent Tahoe connection with a black receiver remains under
+investigation; this release does not claim to resolve it. The recommended
+Tahoe Screen-only release remains **1.3.1**.
+
+**Download:** [FeatureUnlock 2.3.1 — Golden Gate Screen Mirroring](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/golden-gate-screen-2.3.1)
+— latest release for affected x86_64 systems, with `-cdfxscreen`. The project
+retains [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1)
+as the recommended Tahoe Screen-only release.
+
+## Tahoe background and existing releases
+
+![Earlier Tahoe Screen Mirroring result from the X299 Hackintosh to a MacBook Pro M1 receiver](Documentation/Images/FeatureUnlock-Tahoe-Screen-Mirroring-X299-to-MacBook-Pro-M1.jpg)
 
 FeatureUnlock-Tahoe is an opt-in Darwin 25 x86_64 remedy for affected
 Hackintosh systems where outgoing Screen Mirroring to Apple receivers selects
@@ -56,10 +99,11 @@ See [Upstream and License](Documentation/UPSTREAM-AND-LICENSE.md).
 
 | Release | Status | Implementation | Compatibility model | Boot arguments |
 |---|---|---|---|---|
-| **FeatureUnlock 1.3.1** | **Recommended / Latest** | Generic Darwin-25 Screen T2 route restoration | Designed for Darwin 25 as a family; runtime validated on macOS 26.5 / 25F71, macOS 26.5.2 / 25F84, and macOS 26.6 / 25G72 | `-cdfxscreen` |
+| **FeatureUnlock 1.3.1** | **Recommended Tahoe Screen-only** | Generic Darwin-25 Screen T2 route restoration | Designed for Darwin 25 as a family; runtime validated on macOS 26.5 / 25F71, macOS 26.5.2 / 25F84, and macOS 26.6 / 25G72 | `-cdfxscreen` |
 | **FeatureUnlock 1.2.0** | **Conservative exact reference** | Three exact Screen T2 contexts | Activates only on 25F71, 25F84, and 25G72 | `-cdfxscreen` |
 | **FeatureUnlock 2.2.0** | **Pre-release / experts only** | Generic 1.3.1 Screen T2 plus optional exact Sidecar research | Combined package tested only under 25F84 with MacPro7,1 identity; Sidecar output remains black | `-cdfxscreen` and optionally `-cdfxsidecar` |
 | **FeatureUnlock 2.3.1** | **Current research preview / developers only** | Generic 1.3.1 Screen T2 plus generic fail-closed Darwin-25 Sidecar research preflight | Runtime validated on 25F71, 25F84, and 25G72; stable Sidecar connection with black video; not a Sidecar fix | `-cdfxscreen` and optionally `-cdfxsidecar` |
+| **FeatureUnlock 2.3.1 — Golden Gate Screen Mirroring** | **Latest / physical X299 test** | Darwin-27 Screen route preflight added to the 2.3.1 research source; Tahoe paths retained | Visible X299 → MacBook Pro Screen Mirroring on 26B131; reverse direction also observed; other Golden Gate builds and Tahoe use of this binary unverified | `-cdfxscreen` for Screen; `-cdfxsidecar` remains Tahoe-only research |
 
 ## Downloads
 
@@ -69,6 +113,7 @@ See [Upstream and License](Documentation/UPSTREAM-AND-LICENSE.md).
 | **FeatureUnlock 1.2.0** | Conservative exact-build reference for 25F71, 25F84, and 25G72 | [Download FeatureUnlock 1.2.0](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/screen-t2-exact-1.2.0/FeatureUnlock-1.2.0-Exact-Multi-Context.zip) |
 | **FeatureUnlock 2.2.0** | Experts-only 25F84/MacPro7,1 Sidecar research pre-release | [Download FeatureUnlock 2.2.0 Research](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/sidecar-research-2.2.0-25F84/FeatureUnlock-2.2.0-Sidecar-Research-25F84-EXPERTS-ONLY.zip) |
 | **FeatureUnlock 2.3.1** | Current experts-only generic Darwin-25 Sidecar research preview for developers; stable connection with black video; not a Sidecar fix | [Download FeatureUnlock 2.3.1 Research](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/sidecar-research-2.3.1-darwin25/FeatureUnlock-2.3.1-Generic-Sidecar-Research-Darwin25-EXPERTS-ONLY.zip) |
+| **FeatureUnlock 2.3.1 — Golden Gate Screen Mirroring** | Physical Golden Gate Screen Mirroring result on X299; other systems require validation | **[Download the Golden Gate release](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/golden-gate-screen-2.3.1/FeatureUnlock-2.3.1-GoldenGate-Screen.zip)** |
 
 If the documented outgoing Screen Mirroring failure is not present, do not
 download FeatureUnlock 1.3.1 or 1.2.0. FeatureUnlock 2.2.0 and 2.3.1 should
@@ -145,9 +190,11 @@ covered 25F71, 25F84, and 25G72, but future Darwin-25 builds remain
 independent fail-closed compatibility tests; the stable Sidecar connections
 did not produce visible video.
 
-The added Screen T2 and Sidecar extensions have a support contract only on
-Darwin 25 x86_64. This project does not extend or redefine the compatibility
-claims of ordinary upstream FeatureUnlock behavior on other Darwin families.
+The historical 1.3.1, 2.2.0 and 2.3.1 Screen and Sidecar releases have a
+support contract only on Darwin 25 x86_64. The new Golden Gate release adds a
+separate Darwin 27 x86_64 Screen path, physically validated on 26B131. This
+project does not extend or redefine the compatibility claims of ordinary
+upstream FeatureUnlock behavior on other Darwin families.
 
 ## Validation environment
 
@@ -177,6 +224,9 @@ implementation.
 ## Boot arguments
 
 - `-cdfxscreen` requests the Screen route-selector correction.
+- In the Golden Gate release, the same `-cdfxscreen` argument selects the
+  separate Darwin 27 Screen route preflight; without it, the Golden Gate path
+  remains inert.
 - `-cdfxsidecar` exists only in the FeatureUnlock 2.2.0 and 2.3.1 research
   tracks. It requests the exact 25F84 policy in 2.2.0 and the generic
   fail-closed Darwin-25 semantic preflight in 2.3.1.
@@ -202,7 +252,9 @@ for their respective documented Sidecar research scopes.
    implementation and install it together with a compatible `Lilu.kext`.
 2. Add the kext to the bootloader configuration using the normal OpenCore or
    equivalent kext-loading workflow.
-3. Add `-cdfxscreen` only on an affected Darwin-25 x86_64 system.
+3. Add `-cdfxscreen` on an affected x86_64 system covered by the chosen
+   release: Darwin 25 for the Tahoe releases, or the Golden Gate release for
+   the tested Darwin 27 Screen path.
 4. Reboot and verify the documented FeatureUnlock diagnostic state before
    testing outgoing Screen Mirroring.
 
@@ -526,11 +578,11 @@ preserved unchanged. See
 - **OpenAI Codex CLI** — Repository and source analysis, implementation,
   static validation, automated testing, build verification, release
   packaging, Git-history construction, and publication auditing.
-- **[Acidanthera and the original FeatureUnlock contributors](https://github.com/acidanthera/FeatureUnlock)** — Original
+- **[Khronokernel](https://github.com/khronokernel) and the [Acidanthera FeatureUnlock contributors](https://github.com/acidanthera/FeatureUnlock/graphs/contributors)** — Original
   FeatureUnlock architecture, source base, upstream history, and continuing
   development.
-- **vit9696 and contributors** — Lilu and its plugin architecture.
-- **The OpenCore Legacy Patcher, OpenIntelWireless, and wider Hackintosh
+- **[vit9696](https://github.com/vit9696) and [Lilu contributors](https://github.com/acidanthera/Lilu/graphs/contributors)** — Lilu and its plugin architecture.
+- **[OpenCore Legacy Patcher](https://github.com/dortania/OpenCore-Legacy-Patcher), [OpenIntelWireless](https://github.com/OpenIntelWireless), and the wider Hackintosh
   development communities** — Foundational research, tooling, and community
   knowledge that informed the investigation.
 - **Apple** — macOS and the native AirPlay and Screen Mirroring
