@@ -1,7 +1,7 @@
 FeatureUnlock Changelog
 ======================
 
-### Golden Gate Screen Mirroring (embedded kext version 2.3.1)
+### 2.3.1 Golden Gate Screen release: Tahoe Sidecar research retained
 - Added an opt-in Darwin 27 x86_64 AirPlaySender Screen route preflight behind
   `-cdfxscreen` for the [HAO-X299 Golden Gate project](https://github.com/kgp-macPro/HAO-X299).
 - Confirmed visible X299 to MacBook Pro M1 Screen Mirroring on build 26B131;

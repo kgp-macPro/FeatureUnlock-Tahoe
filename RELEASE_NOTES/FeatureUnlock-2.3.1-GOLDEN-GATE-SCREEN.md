@@ -4,7 +4,7 @@
 
 **Who needs this correction:** only users whose Hackintosh connects to an Apple Screen Mirroring receiver but leaves the Apple device's display black. If outgoing Hackintosh → Apple-device mirroring already shows an image, do not install this Screen route correction or add `-cdfxscreen` for it.
 
-This is the **Latest release**. The archive contains the exact `FeatureUnlock.kext` binary used in the successful physical boot. Its embedded version remains `2.3.1` so the released binary is byte-identical to the tested one. [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1) remains the recommended Tahoe Screen-only download for affected systems.
+This is the **Latest release**. It starts from the 2.3.1 research source and adds the Golden Gate Screen correction. The Tahoe Screen fix remains. The Tahoe Sidecar research path also remains in the kext as an experimental basis for interested developers; it has not produced visible video under Tahoe and is **not enabled or supported under Golden Gate**. The earlier 2.3.1 Sidecar research release has a separate tag and archive. This archive contains the exact `FeatureUnlock.kext` binary used in the successful physical boot, so its embedded version remains `2.3.1`. [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1) remains the recommended Tahoe Screen-only download for affected systems.
 
 ## Visible result
 
@@ -24,7 +24,7 @@ Both photos show *About This Hack* on the respective desktop. The photograph fil
 - The opt-in `-cdfxscreen` boot argument selects a separate Darwin 27 x86_64 AirPlaySender Screen preflight. The Tahoe Screen path remains selected on Darwin 25.
 - The preflight resolves the active shared cache and validates a unique producer, consumer, native classic Screen constructor, shared route selector, target page, and expected bytes. The subsequent page callback changes only the three selector bytes and verifies the result. Unrecognized or ambiguous layouts fail closed.
 - The Golden Gate logic uses semantic checks and masked relocations rather than a hard-coded 26B131 UUID or build-number allowlist. That design does **not** make untested future builds automatically validated.
-- On Darwin 27, unrelated legacy FeatureUnlock patch sets and the Sidecar research path remain inactive. `-cdfxsidecar` is still Tahoe-only research, not a Sidecar fix.
+- On Darwin 27, unrelated legacy FeatureUnlock patch sets and the Tahoe Sidecar research path remain inactive. Use only `-cdfxscreen` for this Golden Gate correction; do not enable `-cdfxsidecar`. Sidecar remains an unsuccessful Tahoe experiment, not a Golden Gate feature.
 - A delayed preflight avoids accessing the Golden Gate cache while early root-volume setup is incomplete. If the target page appears before authorization, that boot fails closed; the status must be checked before interpreting a black receiver.
 
 The [implementation and validation report](../Documentation/Screen-Mirroring/GOLDEN-GATE-26B131-SCREEN-ROUTE.md) records the source and test boundary in detail.
@@ -38,7 +38,7 @@ The [implementation and validation report](../Documentation/Screen-Mirroring/GOL
 
 ## Use and limits
 
-Use the included kext with a compatible Lilu and the usual OpenCore kext loading procedure. Add `-cdfxscreen` only when testing the affected outgoing Screen Mirroring path. Back up the current EFI and keep a known-good boot option before replacing a working kext. To revert, restore the previous kext and remove `-cdfxscreen` if it was added for this release.
+Use the included kext with a compatible Lilu and the usual OpenCore kext loading procedure. Add `-cdfxscreen` only when testing the affected outgoing Screen Mirroring path. On Golden Gate, this is the only FeatureUnlock-specific boot argument validated for this release. Back up the current EFI and keep a known-good boot option before replacing a working kext. To revert, restore the previous kext and remove `-cdfxscreen` if it was added for this release.
 
 This physical result covers **one X299 system and Golden Gate build 26B131**. Other hardware and future Golden Gate builds require their own validation. The combined binary has **not** yet been regression tested under Tahoe. The existing Tahoe Screen and optional Sidecar research code is retained, but an intermittent Tahoe boot that connects with a black receiver remains unexplained. This release does not claim to fix that Tahoe issue or Sidecar video.
 
