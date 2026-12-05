@@ -34,7 +34,7 @@
 namespace ScreenT2Preflight {
 namespace {
 
-static constexpr char kVersion[] = "1.3.1";
+static constexpr char kVersion[] = "1.4.0";
 static constexpr char kCacheEntryPath[] =
     "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/"
     "dyld_shared_cache_x86_64h";

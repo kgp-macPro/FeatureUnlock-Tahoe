@@ -1,10 +1,15 @@
 # FeatureUnlock 2.3.1 — Golden Gate Screen Mirroring
 
+> Historical record: this combined Screen/Sidecar-source release was superseded
+> by the [FeatureUnlock 1.4.0 Screen-only release](FeatureUnlock-1.4.0-SCREEN.md).
+> The 2.3.1 Golden Gate release asset is no longer distributed. The separate
+> Tahoe 2.3.1 Sidecar research release remains a historical developer download.
+
 **Visible Screen Mirroring from our X299 Hackintosh to a MacBook Pro M1 now works on macOS 27 Golden Gate build 26B131.** This result came from the [HAO-X299 Golden Gate project](https://github.com/kgp-macPro/HAO-X299). The repository keeps its established `FeatureUnlock-Tahoe` address while the project now documents both Tahoe and Golden Gate.
 
 **Who needs this correction:** only users whose Hackintosh connects to an Apple Screen Mirroring receiver but leaves the Apple device's display black. If outgoing Hackintosh → Apple-device mirroring already shows an image, do not install this Screen route correction or add `-cdfxscreen` for it.
 
-This is the **Latest release**. It starts from the 2.3.1 research source and adds the Golden Gate Screen correction. The Tahoe Screen fix remains. The Tahoe Sidecar research path also remains in the kext as an experimental basis for interested developers; it has not produced visible video under Tahoe and is **not enabled or supported under Golden Gate**. The earlier 2.3.1 Sidecar research release has a separate tag and archive. This archive contains the exact `FeatureUnlock.kext` binary used in the successful physical boot, so its embedded version remains `2.3.1`. [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1) remains the recommended Tahoe Screen-only download for affected systems.
+This was the earlier combined Golden Gate release. It starts from the 2.3.1 research source and adds the Golden Gate Screen correction. The Tahoe Screen fix remains. The Tahoe Sidecar research path also remains in the kext as an experimental basis for interested developers; it has not produced visible video under Tahoe and is **not enabled or supported under Golden Gate**. The earlier 2.3.1 Sidecar research release has a separate tag and archive. This archive contains the exact `FeatureUnlock.kext` binary used in the successful physical boot, so its embedded version remains `2.3.1`. [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1) remains the recommended Tahoe Screen-only download for affected systems.
 
 ## Visible result
 

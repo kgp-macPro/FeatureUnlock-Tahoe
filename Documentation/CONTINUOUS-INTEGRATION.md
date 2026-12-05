@@ -1,7 +1,7 @@
 # Continuous Integration
 
-FeatureUnlock-Tahoe uses one read-only GitHub Actions workflow for the three
-published editions. Its sole workflow file is `.github/workflows/ci.yml`, and
+FeatureUnlock-Tahoe uses one read-only GitHub Actions workflow for the public
+source editions. Its sole workflow file is `.github/workflows/ci.yml`, and
 GitHub displays it as **FeatureUnlock-Tahoe CI**. The inherited upstream
 `.github/workflows/main.yml` is intentionally absent. The workflow validates
 public source and documentation on an Intel macOS runner and separately probes
@@ -26,13 +26,16 @@ It also runs when any of these annotated release tags is pushed:
 - `screen-t2-exact-1.2.0`;
 - `sidecar-research-2.2.0-25F84`.
 
-Manual `workflow_dispatch` runs are supported. Pull requests are classified
+The 1.4.0 release tag itself is not in the workflow's tag trigger list; the
+same exact source is validated when pushed to `main`. Manual
+`workflow_dispatch` runs are supported. Pull requests are classified
 from their target branch; branch and tag runs are classified from the checked
 out ref. Any unknown ref fails explicitly.
 
 | Branch or tag | Edition |
 |---|---|
-| `main` or `screen-t2-generic-1.3.1` | FeatureUnlock 1.3.1 |
+| `main` | FeatureUnlock 1.4.0 Screen-only |
+| `screen-t2-generic-1.3.1` | FeatureUnlock 1.3.1 |
 | `reference/screen-t2-exact-1.2.0` or `screen-t2-exact-1.2.0` | FeatureUnlock 1.2.0 |
 | `research/sidecar-macpro71-local-h264-25F84` or `sidecar-research-2.2.0-25F84` | FeatureUnlock 2.2.0 |
 
@@ -65,6 +68,7 @@ The public repository can reproduce the following real CI counts:
 | Edition | Public CI result | Retained historical result | Omitted private-only coverage |
 |---|---:|---:|---|
 | FeatureUnlock 1.3.1 | 37/37 | 181/181 | 144-assertion retained baseline archive |
+| FeatureUnlock 1.4.0 | 44/44 (37 Tahoe Screen source + 7 Golden Gate checks) | Physical Golden Gate 26B131 result documented separately | Physical receiver behavior cannot be reproduced in CI; 1.4.0 Tahoe binary not yet regression tested |
 | FeatureUnlock 1.2.0 | 31/31 | 34/34 | three retained-context binary-equality checks |
 | FeatureUnlock 2.2.0 | 91/91 | 240/240 | 144-assertion retained baseline plus five private-history or binary-dependent integration checks |
 
@@ -124,5 +128,5 @@ The workflow:
   directory.
 
 Official downloads remain the explicitly named prepared ZIP assets on the
-three GitHub Releases. GitHub-generated source archives and temporary Actions
+GitHub Releases. GitHub-generated source archives and temporary Actions
 artifacts are different products.

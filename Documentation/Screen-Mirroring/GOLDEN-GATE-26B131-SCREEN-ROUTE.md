@@ -1,5 +1,7 @@
 # Golden Gate 26B131 Screen route — implementation and validation
 
+**Current release:** [FeatureUnlock 1.4.0 Screen-only](../../RELEASE_NOTES/FeatureUnlock-1.4.0-SCREEN.md) starts from the 1.3.1 Screen-only source. Its exact binary was loaded on the physical X299 with the selector applied and post-write verified; new photographs show visible mirroring in both directions. The original 2.3.1 experiment and its validation sequence below remain a historical route-development record. The Sidecar research source from that experiment is absent from 1.4.0.
+
 ## Context
 
 The [HAO-X299 macOS 27 Golden Gate project](https://github.com/kgp-macPro/HAO-X299) had working Control Center Screen Mirroring controls and a successful connection to a MacBook Pro M1, but the MacBook Pro receiver stayed black. The established Tahoe Screen selector used a different AirPlaySender cache and instruction layout and could not simply be assumed correct on Darwin 27.

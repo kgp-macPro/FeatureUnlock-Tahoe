@@ -25,7 +25,10 @@ ROOT = Path(__file__).resolve().parents[2]
 U64_MAX = (1 << 64) - 1
 
 EDITION_BY_REF = {
-    "main": ("2.3.1", "FeatureUnlock-2.3.1-GoldenGate-Screen"),
+    "main": ("1.4.0", "FeatureUnlock-1.4.0-Screen"),
+    "screen-t2-tahoe-golden-gate-1.4.0": (
+        "1.4.0", "FeatureUnlock-1.4.0-Screen"
+    ),
     "golden-gate-screen-2.3.1": (
         "2.3.1", "FeatureUnlock-2.3.1-GoldenGate-Screen"
     ),
@@ -49,6 +52,12 @@ EDITION_BY_REF = {
 }
 
 HISTORICAL_CONTEXT = {
+    "1.4.0": (
+        "Physical Golden Gate 26B131 Screen Mirroring confirmed",
+        "CI checks public source and synthetic invariants; physical receiver "
+        "validation is documented separately and is not reproduced in CI. "
+        "The 1.4.0 binary has not yet been regression tested under Tahoe.",
+    ),
     "2.3.1": (
         "Physical Golden Gate 26B131 Screen Mirroring confirmed",
         "CI checks public source and synthetic invariants; physical receiver "
@@ -1195,8 +1204,9 @@ def golden_gate_tests() -> Checks:
     )
     checks.check(
         "getKernelVersion() == KernelVersion::Tahoe" in kern
-        and "SidecarBridgePolicy::configure" in kern,
-        "Tahoe Screen and Sidecar code paths remain present",
+        and "SidecarBridgePolicy::configure" not in kern
+        and not (root / "sidecar_bridge_policy.cpp").exists(),
+        "Tahoe Screen path remains; Sidecar research code is absent",
     )
     checks.check(
         "kGoldenGateInitialDelayMilliseconds = 120000" in screen
@@ -1293,11 +1303,11 @@ def common_validation(version: str) -> Checks:
             and not (ROOT / "FeatureUnlock/sidecar_bridge_policy.cpp").exists(),
             "1.2.0 contains exact Screen implementation only",
         )
-    elif version == "1.3.1":
+    elif version in {"1.3.1", "1.4.0"}:
         common.check(
             (ROOT / "FeatureUnlock/screen_t2_preflight.cpp").exists()
             and not (ROOT / "FeatureUnlock/sidecar_bridge_policy.cpp").exists(),
-            "1.3.1 contains Generic Screen implementation only",
+            "Screen-only edition contains no Sidecar implementation",
         )
     else:
         common.check(
@@ -1343,8 +1353,8 @@ def common_validation(version: str) -> Checks:
 
     mappings = (
         (
-            "golden-gate-screen-2.3.1",
-            "FeatureUnlock-2.3.1-GoldenGate-Screen.zip",
+            "screen-t2-tahoe-golden-gate-1.4.0",
+            "FeatureUnlock-1.4.0-Screen-Tahoe-GoldenGate.zip",
         ),
         (
             "screen-t2-generic-1.3.1",
@@ -1473,9 +1483,14 @@ def main() -> int:
         edition_summary = f"{exact.count}/{exact.count}"
     else:
         generic = generic_screen_tests()
-        if version == "1.3.1":
-            edition_count = generic.count
-            edition_summary = f"{generic.count}/{generic.count}"
+        if version in {"1.3.1", "1.4.0"}:
+            golden_gate = golden_gate_tests() if version == "1.4.0" else None
+            edition_count = generic.count + (golden_gate.count if golden_gate else 0)
+            edition_summary = (
+                f"{edition_count}/{edition_count} "
+                f"(Screen {generic.count} + Golden Gate {golden_gate.count})"
+                if golden_gate else f"{generic.count}/{generic.count}"
+            )
         elif version == "2.3.1":
             retained = retained_sidecar_231_tests()
             golden_gate_release = selected in {"main", "golden-gate-screen-2.3.1"}

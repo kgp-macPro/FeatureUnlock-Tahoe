@@ -29,6 +29,12 @@ CryptexFixup 1.0.6, but it is recorded as environment context only: it is not
 a build dependency, a required FeatureUnlock-Tahoe dependency, or part of the
 AirPlaySender selector implementation.
 
+The physically tested **1.4.0** release binary was assembled with the pinned
+dependencies and Xcode's direct x86_64 compiler/linker tools. On the Golden
+Gate test host, `xcodebuild` itself stopped before compilation because its
+CoreSimulator framework was unavailable. The successful direct-tool build is
+not a claim that `xcodebuild` or Xcode was repaired on that host.
+
 ## Command
 
 ```sh

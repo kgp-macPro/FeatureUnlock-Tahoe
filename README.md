@@ -9,17 +9,21 @@ Screen Mirroring correction for affected **macOS Tahoe and Golden Gate** x86_64 
 > This is an independent FeatureUnlock-derived project and is not an official
 > Acidanthera release.
 
-## Golden Gate breakthrough — 5 December 2026
+## Screen Mirroring breakthrough — 5 December 2026
 
-The new [FeatureUnlock 2.3.1 Golden Gate Screen release](RELEASE_NOTES/FeatureUnlock-2.3.1-GOLDEN-GATE-SCREEN.md)
+[FeatureUnlock 1.4.0 — Tahoe and Golden Gate Screen Mirroring](RELEASE_NOTES/FeatureUnlock-1.4.0-SCREEN.md)
 restores visible outgoing Screen Mirroring from our [HAO-X299 macOS 27 Golden
 Gate project](https://github.com/kgp-macPro/HAO-X299) to a MacBook Pro M1.
-On the physical X299, the feature was confirmed on build **26B131**: the
-`-cdfxscreen` path was applied and verified after boot, and the MacBook Pro
-displayed the Hackintosh desktop. We also tested the reverse direction, from
-the MacBook Pro to the X299. The reverse test demonstrates that the X299 can
-receive a visible image; it is not evidence that the sender-side patch is
-needed in that direction.
+The new kext starts from the **1.3.1 Screen-only source**, retains its Tahoe
+Screen path, and adds a separately gated Golden Gate Screen path. It contains
+no Sidecar research code or `-cdfxsidecar` option.
+
+On the physical X299 with Golden Gate build **26B131**, the loaded 1.4.0
+kext reported `CDFXScreenSelectorApplied = Yes` and
+`CDFXScreenSelectorPostWriteVerified = Yes`. The MacBook Pro then displayed
+the Hackintosh desktop. The reverse direction was visible too; it confirms
+that the X299 can receive an image and does not establish a need for the
+sender correction in that direction.
 
 <a href="Documentation/Images/FeatureUnlock-Golden-Gate-Hack-to-MacBook-Pro.jpg"><img src="Documentation/Images/FeatureUnlock-Golden-Gate-Hack-to-MacBook-Pro.jpg" width="720" alt="Golden Gate X299 desktop visibly mirrored to the MacBook Pro M1; About This Hack open"></a>
 
@@ -29,24 +33,22 @@ needed in that direction.
 
 *MacBook Pro M1 → X299: the reverse direction also displays an image.*
 
-The released kext contains the **same 2.3.1 binary** used in the
-successful physical test. It adds a separate, opt-in Darwin 27 x86_64 Screen
-route preflight. It changes only the validated selector bytes after checking
-the live AirPlaySender producer, consumer, constructor, cache page and exact
-target. A mismatch fails closed. It has no exact Golden Gate build allowlist;
-future builds still need their own runtime validation. On Golden Gate, the
-legacy feature patches and Sidecar research path stay inactive.
+Both photographs were taken during the physical **1.4.0** test. Camera and
+location metadata were removed without changing their JPEG image scans.
 
-The existing Darwin 25 Tahoe Screen and optional Sidecar research paths remain
-in the kext. This new combined binary has not yet been regression tested on
-Tahoe. An intermittent Tahoe connection with a black receiver remains under
-investigation; this release does not claim to resolve it. The recommended
-Tahoe Screen-only release remains **1.3.1**.
+The released kext is the **same 1.4.0 binary** used in that physical test. Its
+Darwin 27 x86_64 preflight validates the live AirPlaySender producer,
+consumer, constructor, cache page and selector bytes before a three-byte
+mutation. Unknown layouts fail closed. There is no exact Golden Gate build
+allowlist; later builds still need runtime validation. The Darwin 25 Tahoe
+Screen implementation remains source-identical to 1.3.1, but the **1.4.0
+binary itself has not yet been regression tested under Tahoe**. An occasional
+Tahoe connection with a black receiver remains under investigation.
 
-**Download:** [FeatureUnlock 2.3.1 — Golden Gate Screen Mirroring](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/golden-gate-screen-2.3.1)
-— latest release for affected x86_64 systems, with `-cdfxscreen`. The project
-retains [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1)
-as the recommended Tahoe Screen-only release.
+**Download:** [FeatureUnlock 1.4.0 — Tahoe and Golden Gate Screen Mirroring](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-tahoe-golden-gate-1.4.0)
+— regular **Latest** release for affected x86_64 systems, using the usual
+`-cdfxscreen` boot argument. [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1)
+remains the Tahoe binary with direct physical regression evidence.
 
 ## Tahoe background and existing releases
 
@@ -99,24 +101,19 @@ See [Upstream and License](Documentation/UPSTREAM-AND-LICENSE.md).
 
 ## Release status
 
-**How the versions relate:** 1.3.1 contains the Tahoe Screen fix. The 2.2.0
-and original 2.3.1 research releases retain that Screen fix and add optional
-Tahoe Sidecar experiments; neither produces visible Sidecar video. The latest
-**2.3.1 Golden Gate Screen release** starts from the 2.3.1 research source
-and adds the Golden Gate Screen correction. The Tahoe Sidecar research path
-remains in the kext as an experimental basis for interested developers. It
-has not produced visible video under Tahoe and is **not enabled or supported
-under Golden Gate**. The two 2.3.1 downloads have distinct release tags and
-archive names; the latest kext retains its embedded version `2.3.1` because
-its binary is exactly the one tested on the physical X299.
+**How the versions relate:** 1.3.1 contains the Tahoe Screen fix. **1.4.0**
+starts from that Screen-only source and adds the Golden Gate correction; it is
+the current `main` and Latest release. The separate 2.2.0 and 2.3.1 Tahoe
+Sidecar research releases retain historical experiments that have **not**
+produced visible Sidecar video. Their code is absent from 1.4.0.
 
 | Release | Status | Implementation | Compatibility model | Boot arguments |
 |---|---|---|---|---|
-| **FeatureUnlock 1.3.1** | **Recommended Tahoe Screen-only** | Generic Darwin-25 Screen T2 route restoration | Designed for Darwin 25 as a family; runtime validated on macOS 26.5 / 25F71, macOS 26.5.2 / 25F84, and macOS 26.6 / 25G72 | `-cdfxscreen` |
+| **FeatureUnlock 1.4.0** | **Latest / physical Golden Gate test** | 1.3.1 Tahoe Screen path plus separate Golden Gate Screen preflight; no Sidecar code | Visible X299 → MacBook Pro image on 26B131; 1.4.0 binary not yet retested on Tahoe or other Golden Gate builds | `-cdfxscreen` |
+| **FeatureUnlock 1.3.1** | **Tahoe physical reference** | Generic Darwin-25 Screen T2 route restoration | Designed for Darwin 25 as a family; runtime validated on macOS 26.5 / 25F71, macOS 26.5.2 / 25F84, and macOS 26.6 / 25G72 | `-cdfxscreen` |
 | **FeatureUnlock 1.2.0** | **Conservative exact reference** | Three exact Screen T2 contexts | Activates only on 25F71, 25F84, and 25G72 | `-cdfxscreen` |
 | **FeatureUnlock 2.2.0** | **Pre-release / experts only** | Generic 1.3.1 Screen T2 plus optional exact Sidecar research | Combined package tested only under 25F84 with MacPro7,1 identity; Sidecar output remains black | `-cdfxscreen` and optionally `-cdfxsidecar` |
 | **FeatureUnlock 2.3.1 Sidecar Research** | **Earlier research release / developers only** | Tahoe Screen fix plus generic fail-closed Darwin-25 Sidecar research preflight | Runtime validated on 25F71, 25F84, and 25G72; stable Sidecar connection with black video; not a Sidecar fix | `-cdfxscreen` and optionally `-cdfxsidecar` |
-| **FeatureUnlock 2.3.1 — Golden Gate Screen** | **Latest / physical X299 test** | Tahoe Screen and experimental Sidecar research retained; Darwin-27 Screen fix added | Visible X299 → MacBook Pro Screen Mirroring on 26B131; reverse direction also observed; other Golden Gate builds and Tahoe use of this binary unverified | On Golden Gate, use only `-cdfxscreen` for this correction; do not enable `-cdfxsidecar` |
 
 ## Downloads
 
@@ -126,7 +123,7 @@ its binary is exactly the one tested on the physical X299.
 | **FeatureUnlock 1.2.0** | Conservative exact-build reference for 25F71, 25F84, and 25G72 | [Download FeatureUnlock 1.2.0](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/screen-t2-exact-1.2.0/FeatureUnlock-1.2.0-Exact-Multi-Context.zip) |
 | **FeatureUnlock 2.2.0** | Experts-only 25F84/MacPro7,1 Sidecar research pre-release | [Download FeatureUnlock 2.2.0 Research](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/sidecar-research-2.2.0-25F84/FeatureUnlock-2.2.0-Sidecar-Research-25F84-EXPERTS-ONLY.zip) |
 | **FeatureUnlock 2.3.1 Sidecar Research** | Earlier experts-only generic Darwin-25 Sidecar research release; stable connection with black video; not a Sidecar fix | [Download FeatureUnlock 2.3.1 Research](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/sidecar-research-2.3.1-darwin25/FeatureUnlock-2.3.1-Generic-Sidecar-Research-Darwin25-EXPERTS-ONLY.zip) |
-| **FeatureUnlock 2.3.1 — Golden Gate Screen** | Physical Golden Gate Screen Mirroring result on X299; Tahoe Sidecar research path retained but inactive on Golden Gate; other systems require validation | **[Download Golden Gate Screen release](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/golden-gate-screen-2.3.1/FeatureUnlock-2.3.1-GoldenGate-Screen.zip)** |
+| **FeatureUnlock 1.4.0** | Screen-only release for affected Tahoe and Golden Gate x86_64 systems; Golden Gate physically tested on X299 | **[Download FeatureUnlock 1.4.0](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/download/screen-t2-tahoe-golden-gate-1.4.0/FeatureUnlock-1.4.0-Screen-Tahoe-GoldenGate.zip)** |
 
 If the documented outgoing Screen Mirroring failure is not present, do not
 download a Screen correction. The earlier 2.2.0 and 2.3.1 Sidecar research
@@ -141,8 +138,7 @@ respective documented Tahoe research scopes.
 - FeatureUnlock 2.2.0 is an unresolved research preview and is not a Sidecar
   fix.
 - The earlier 2.3.1 Sidecar research release is an unresolved developers-only
-  experiment and is not a Sidecar fix. The latest 2.3.1 release adds a tested
-  Golden Gate Screen correction; it does not add Golden Gate Sidecar support.
+  experiment and is not a Sidecar fix. Latest 1.4.0 has no Sidecar code.
 - Each link downloads the prepared `FeatureUnlock.kext` release package
   directly.
 - No branch or tag selection is required.
@@ -173,10 +169,9 @@ respective documented Tahoe research scopes.
 - The earlier FeatureUnlock 2.3.1 Sidecar research release is the developer
   research option for the generic Darwin-25 Sidecar preflight. It is not a
   Sidecar fix and must remain within its documented expert scope.
-- Use the latest FeatureUnlock 2.3.1 Golden Gate Screen release with
-  `-cdfxscreen` only if the affected Hackintosh connects to an Apple receiver
-  that remains black. On Golden Gate, do not add `-cdfxsidecar` or treat the
-  retained Tahoe experiment as a supported feature.
+- Use latest FeatureUnlock 1.4.0 with `-cdfxscreen` only if the affected
+  Hackintosh connects to an Apple receiver that remains black. For Tahoe,
+  1.3.1 remains the directly regression-tested binary until 1.4.0 is retested.
 - If neither the documented Screen failure nor a documented Sidecar research
   scope applies, download none of these packages.
 
@@ -210,7 +205,7 @@ independent fail-closed compatibility tests; the stable Sidecar connections
 did not produce visible video.
 
 The historical 1.3.1, 2.2.0 and 2.3.1 Screen and Sidecar releases have a
-support contract only on Darwin 25 x86_64. The new Golden Gate release adds a
+support contract only on Darwin 25 x86_64. The new 1.4.0 release adds a
 separate Darwin 27 x86_64 Screen path, physically validated on 26B131. This
 project does not extend or redefine the compatibility claims of ordinary
 upstream FeatureUnlock behavior on other Darwin families.
@@ -247,13 +242,14 @@ implementation.
   separate Darwin 27 Screen route preflight; without it, the Golden Gate path
   remains inert.
 - On Golden Gate, `-cdfxscreen` is the only FeatureUnlock-specific boot
-  argument validated for this release. Do not enable `-cdfxsidecar` there.
+  argument validated for this release. FeatureUnlock 1.4.0 contains no
+  `-cdfxsidecar` option.
 - `-cdfxsidecar` exists only in the FeatureUnlock 2.2.0 and 2.3.1 research
   tracks. It requests the exact 25F84 policy in 2.2.0 and the generic
   fail-closed Darwin-25 semantic preflight in 2.3.1.
 
 The arguments and diagnostic state are independent. Do not use
-`-cdfxsidecar` with FeatureUnlock 1.3.1. Never enable the Sidecar research
+`-cdfxsidecar` with FeatureUnlock 1.4.0 or 1.3.1. Never enable the Sidecar research
 policy on a genuine Apple MacPro7,1. FeatureUnlock 2.2.0 uses the exact
 documented 25F84 Sidecar research contract; FeatureUnlock 2.3.1 uses the
 generic fail-closed Darwin-25 Sidecar research contract runtime-validated on
@@ -264,7 +260,7 @@ validation is not claimed.
 
 ## Installation summary
 
-For normal Screen Mirroring use, do not install FeatureUnlock 1.3.1 or 1.2.0
+For normal Screen Mirroring use, do not install FeatureUnlock 1.4.0, 1.3.1 or 1.2.0
 unless the documented outgoing Apple-receiver failure is present.
 The earlier FeatureUnlock 2.2.0 and 2.3.1 Sidecar releases are separate
 experts-only exceptions solely for their documented Tahoe research scopes.
@@ -279,7 +275,7 @@ experts-only exceptions solely for their documented Tahoe research scopes.
 4. Reboot and verify the documented FeatureUnlock diagnostic state before
    testing outgoing Screen Mirroring.
 
-Do not use `-cdfxsidecar` with the recommended 1.3.1 release. The argument is
+Do not use `-cdfxsidecar` with the Screen-only 1.4.0 or 1.3.1 releases. The argument is
 available only in the 2.2.0 and 2.3.1 research tracks. Never enable the
 Sidecar research policy on a genuine Apple MacPro7,1.
 
@@ -573,6 +569,7 @@ contract.
 - [FeatureUnlock 1.2.0 Release Notes](RELEASE_NOTES/FeatureUnlock-1.2.0.md)
 - [FeatureUnlock 2.2.0 Research Release Notes](RELEASE_NOTES/FeatureUnlock-2.2.0-RESEARCH.md)
 - [FeatureUnlock 2.3.1 Research Release Notes](RELEASE_NOTES/FeatureUnlock-2.3.1-RESEARCH.md)
+- [FeatureUnlock 1.4.0 Screen Release Notes](RELEASE_NOTES/FeatureUnlock-1.4.0-SCREEN.md)
 
 ## Building
 
