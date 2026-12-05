@@ -2,6 +2,8 @@
 
 **Visible Screen Mirroring from our X299 Hackintosh to a MacBook Pro M1 now works on macOS 27 Golden Gate build 26B131.** This result came from the [HAO-X299 Golden Gate project](https://github.com/kgp-macPro/HAO-X299). The repository keeps its established `FeatureUnlock-Tahoe` address while the project now documents both Tahoe and Golden Gate.
 
+**Who needs this correction:** only users whose Hackintosh connects to an Apple Screen Mirroring receiver but leaves the Apple device's display black. If outgoing Hackintosh → Apple-device mirroring already shows an image, do not install this Screen route correction or add `-cdfxscreen` for it.
+
 This is the **Latest release**. The archive contains the exact `FeatureUnlock.kext` binary used in the successful physical boot. Its embedded version remains `2.3.1` so the released binary is byte-identical to the tested one. [FeatureUnlock 1.3.1](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/releases/tag/screen-t2-generic-1.3.1) remains the recommended Tahoe Screen-only download for affected systems.
 
 ## Visible result

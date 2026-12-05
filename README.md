@@ -2,6 +2,8 @@
 
 Screen Mirroring correction for affected **macOS Tahoe and Golden Gate** x86_64 systems. The established repository name and URL remain unchanged.
 
+**Use the Screen route correction only if outgoing Screen Mirroring from the Hackintosh to an Apple device connects but the Apple receiver stays black.** Systems whose outgoing Screen Mirroring already displays an image do not need this correction or its `-cdfxscreen` boot argument.
+
 [![CI](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kgp-macPro/FeatureUnlock-Tahoe/actions/workflows/ci.yml)
 
 > This is an independent FeatureUnlock-derived project and is not an official
